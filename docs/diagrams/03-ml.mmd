@@ -1,0 +1,18 @@
+flowchart TB
+Data["FD001 complete engine trajectories"] --> Split["Split by engine ID"]
+Split --> Train["69 training engines"]
+Split --> Val["15 validation engines"]
+Split --> Test["15 test engines"]
+Split --> Demo["Engine 100 reserved for replay"]
+Train --> Early["Cycles 1 to 30"]
+Early --> IF["Fit Isolation Forest and healthy threshold"]
+Early --> Base["Fit healthy sensor baselines"]
+Train --> LR["Fit scaler and balanced logistic regression"]
+Val --> Cut["Select risk threshold by F1"]
+LR --> Cut
+Cut --> Eval["Evaluate on held-out engines"]
+Test --> Eval
+Demo --> Reading["Infer for six-channel reading"]
+IF --> Reading
+Base --> Reading
+Cut --> Reading

@@ -1,0 +1,24 @@
+{
+  "id": "ANOM",
+  "title": "Anomalous sensor readings",
+  "equipment_family": "FD001",
+  "sensors": [],
+  "topic": "anomaly",
+  "revision": "1.0",
+  "revised": "2026-12-04",
+  "authority": "Original educational simulation review; no manufacturer approval",
+  "sources": [
+    {
+      "title": "NASA Ames PCoE — Turbofan Engine Degradation Simulation",
+      "url": "https://zenodo.org/records/15346912"
+    },
+    {
+      "title": "Project Phase 2 — fd001-six-v1 model definition",
+      "url": "project:Phase_2_Completion.md"
+    }
+  ],
+  "sections": [
+    "An anomaly flag marks a sensor combination that is unusual relative to the early-life training proxy. Inspect the anomaly score against its own cutoff and review the highest absolute standardized deviations.",
+    "An unusual pattern and an elevated failure-risk score answer different questions. Record both outputs even when only one flag is active; disagreement can be informative during review."
+  ]
+}

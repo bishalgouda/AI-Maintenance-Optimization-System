@@ -1,0 +1,24 @@
+{
+  "id": "VALID",
+  "title": "Sensor data validation and inspection",
+  "equipment_family": "FD001",
+  "sensors": [],
+  "topic": "general",
+  "revision": "1.0",
+  "revised": "2026-12-04",
+  "authority": "Original educational simulation review; no manufacturer approval",
+  "sources": [
+    {
+      "title": "NASA Ames PCoE — Turbofan Engine Degradation Simulation",
+      "url": "https://zenodo.org/records/15346912"
+    },
+    {
+      "title": "Project Phase 2 — fd001-six-v1 model definition",
+      "url": "project:Phase_2_Completion.md"
+    }
+  ],
+  "sections": [
+    "Validate the engine ID, cycle order, station labels, units and timestamp provenance before interpreting a sensor excursion. Compare the imported value with the original replay row to inspect for transcription or mapping errors.",
+    "If one measurement appears implausible, review repeated values, missing cycles and abrupt discontinuities in the stored series. Document the evidence for a data-quality concern separately from the ML assessment."
+  ]
+}

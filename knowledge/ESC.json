@@ -1,0 +1,24 @@
+{
+  "id": "ESC",
+  "title": "Escalation to a qualified maintenance engineer",
+  "equipment_family": "FD001",
+  "sensors": [],
+  "topic": "escalation",
+  "revision": "1.0",
+  "revised": "2026-12-04",
+  "authority": "Original educational simulation review; no manufacturer approval",
+  "sources": [
+    {
+      "title": "NASA Ames PCoE — Turbofan Engine Degradation Simulation",
+      "url": "https://zenodo.org/records/15346912"
+    },
+    {
+      "title": "Project Phase 2 — fd001-six-v1 model definition",
+      "url": "project:Phase_2_Completion.md"
+    }
+  ],
+  "sections": [
+    "For qualified engineer review, assemble the machine family, cycle, reading ID, assessment ID, observed deviations and relevant evidence excerpts. State which conclusions remain uncertain.",
+    "When signals conflict or a high-risk pattern persists, preserve the original observations for escalation. Decisions about real equipment require its applicable approved documentation and authorized personnel."
+  ]
+}

@@ -1,0 +1,10 @@
+flowchart TB
+Engineer --> UI["Browser dashboard and local Chart.js"]
+UI --> API["FastAPI and engineer JWT"]
+Replay["FD001 historical import"] --> API
+API --> Store[(SQLite records)]
+API --> ML["Isolation Forest and Logistic Regression"]
+API --> RAG["MiniLM and local evidence index"]
+API --> Gen["Grounded report service"]
+Gen --> Gemini["Optional Gemini API"]
+Gen --> Store

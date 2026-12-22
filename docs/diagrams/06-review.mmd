@@ -1,0 +1,12 @@
+flowchart TB
+S["Snapshot-specific report"] --> P["Pending review"]
+P --> C["Authenticated engineer adds comment"]
+C --> D{"Final decision"}
+D -->|Reject| R["Rejected and retained in history"]
+D -->|Approve| A["Approved for educational workflow"]
+A --> K["Engineer records action and request UUID"]
+K --> U{"Request receipt"}
+U -->|New| N["Commit action and receipt together"]
+U -->|Same request| Same["Return existing record"]
+U -->|Conflicting reuse| Err["Return conflict"]
+R --> End["No maintenance action permitted"]

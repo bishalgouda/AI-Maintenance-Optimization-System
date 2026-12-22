@@ -1,0 +1,24 @@
+{
+  "id": "RISK",
+  "title": "Elevated 30-cycle failure-risk assessment",
+  "equipment_family": "FD001",
+  "sensors": [],
+  "topic": "risk",
+  "revision": "1.0",
+  "revised": "2026-12-04",
+  "authority": "Original educational simulation review; no manufacturer approval",
+  "sources": [
+    {
+      "title": "NASA Ames PCoE — Turbofan Engine Degradation Simulation",
+      "url": "https://zenodo.org/records/15346912"
+    },
+    {
+      "title": "Project Phase 2 — fd001-six-v1 model definition",
+      "url": "project:Phase_2_Completion.md"
+    }
+  ],
+  "sections": [
+    "An elevated failure-risk flag means the classifier score reached the validation-selected decision threshold for the 30-cycle horizon. Capture the score, threshold and model version alongside the reading ID.",
+    "Compare recent risk scores and identify which measurements also depart from the early-life proxy. The uncalibrated classifier score does not specify a failed component or an exact failure cycle."
+  ]
+}

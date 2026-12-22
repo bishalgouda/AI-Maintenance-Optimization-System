@@ -1,0 +1,13 @@
+flowchart TB
+R["Register or select historical engine"] --> I["Import readings in cycle order"]
+I --> A["Persist assessment for reading"]
+A --> P["Play or select historical cycle"]
+P --> E["Engineer requests evidence"]
+E --> S["Save evidence snapshot"]
+S --> G["Generate or load report"]
+G --> H["Engineer reviews evidence"]
+H --> D{"Decision"}
+D -->|Approve| M["Record educational action"]
+D -->|Reject| J["Save rejection and comment"]
+M --> T["Inspect linked history"]
+J --> T

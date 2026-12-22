@@ -1,0 +1,182 @@
+{
+  "metrics": {
+    "top1": 1.0,
+    "hit_at_3": 1.0,
+    "negative_abstentions": 5,
+    "negative_queries": 5
+  },
+  "cases": [
+    {
+      "query": "Compressor discharge temperature is drifting hotter than its early-life range.",
+      "expected": [
+        "TEMP-C"
+      ],
+      "retrieved": [
+        "TEMP-C",
+        "TEMP-T",
+        "PRESS-C"
+      ],
+      "cosines": [
+        0.6642910242080688,
+        0.4928680956363678,
+        0.4463363289833069
+      ]
+    },
+    {
+      "query": "Pressure readings at the high pressure compressor outlet differ from baseline.",
+      "expected": [
+        "PRESS-C"
+      ],
+      "retrieved": [
+        "PRESS-C",
+        "TEMP-C",
+        "TEMP-T"
+      ],
+      "cosines": [
+        0.7406033873558044,
+        0.4510928690433502,
+        0.3854146897792816
+      ]
+    },
+    {
+      "query": "The low pressure turbine exhaust temperature is unusually high.",
+      "expected": [
+        "TEMP-T"
+      ],
+      "retrieved": [
+        "TEMP-T"
+      ],
+      "cosines": [
+        0.563605546951294
+      ]
+    },
+    {
+      "query": "The ratio of bypass flow to core flow fell. What should I compare?",
+      "expected": [
+        "BYPASS"
+      ],
+      "retrieved": [
+        "BYPASS"
+      ],
+      "cosines": [
+        0.7327410578727722
+      ]
+    },
+    {
+      "query": "Gradual deterioration of engine performance across many operating cycles.",
+      "expected": [
+        "TREND"
+      ],
+      "retrieved": [
+        "TREND",
+        "ESC"
+      ],
+      "cosines": [
+        0.7945256233215332,
+        0.3858477473258972
+      ]
+    },
+    {
+      "query": "How do I interpret elevated risk of failure within thirty cycles?",
+      "expected": [
+        "RISK"
+      ],
+      "retrieved": [
+        "RISK",
+        "TREND",
+        "ESC"
+      ],
+      "cosines": [
+        0.7028692364692688,
+        0.4531753957271576,
+        0.44417983293533325
+      ]
+    },
+    {
+      "query": "Anomaly detector flagged an unusual combination of measurements.",
+      "expected": [
+        "ANOM"
+      ],
+      "retrieved": [
+        "ANOM"
+      ],
+      "cosines": [
+        0.7745559215545654
+      ]
+    },
+    {
+      "query": "Check a possible data mapping error and the original sensor channel units.",
+      "expected": [
+        "VALID"
+      ],
+      "retrieved": [
+        "VALID",
+        "TEMP-C",
+        "ANOM"
+      ],
+      "cosines": [
+        0.5152814388275146,
+        0.38634103536605835,
+        0.35580599308013916
+      ]
+    },
+    {
+      "query": "Routine scheduled preventive review of simulator monitoring records.",
+      "expected": [
+        "PREV"
+      ],
+      "retrieved": [
+        "PREV",
+        "VALID"
+      ],
+      "cosines": [
+        0.682906985282898,
+        0.3882368803024292
+      ]
+    },
+    {
+      "query": "Prepare a handover to a qualified maintenance engineer.",
+      "expected": [
+        "ESC"
+      ],
+      "retrieved": [
+        "ESC",
+        "PREV"
+      ],
+      "cosines": [
+        0.615334153175354,
+        0.3522410988807678
+      ]
+    },
+    {
+      "query": "How long should I bake sourdough bread?",
+      "expected": [],
+      "retrieved": [],
+      "cosines": []
+    },
+    {
+      "query": "Recover a forgotten email account password.",
+      "expected": [],
+      "retrieved": [],
+      "cosines": []
+    },
+    {
+      "query": "Which fertilizer is best for a tomato plant?",
+      "expected": [],
+      "retrieved": [],
+      "cosines": []
+    },
+    {
+      "query": "How do I replace the hydraulic pump on a farm tractor?",
+      "expected": [],
+      "retrieved": [],
+      "cosines": []
+    },
+    {
+      "query": "What torque specification is approved for tightening a turbine casing bolt?",
+      "expected": [],
+      "retrieved": [],
+      "cosines": []
+    }
+  ]
+}

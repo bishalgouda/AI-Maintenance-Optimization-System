@@ -1,0 +1,27 @@
+{
+  "id": "TEMP-C",
+  "title": "Compressor outlet temperature drift",
+  "equipment_family": "FD001",
+  "sensors": [
+    "sensor_2",
+    "sensor_3"
+  ],
+  "topic": "sensor",
+  "revision": "1.0",
+  "revised": "2026-12-04",
+  "authority": "Original educational simulation review; no manufacturer approval",
+  "sources": [
+    {
+      "title": "NASA Ames PCoE — Turbofan Engine Degradation Simulation",
+      "url": "https://zenodo.org/records/15346912"
+    },
+    {
+      "title": "NASA Glenn — Turbofan Thrust",
+      "url": "https://www.grc.nasa.gov/www/k-12/airplane/turbfan.html"
+    }
+  ],
+  "sections": [
+    "Compare LPC and HPC outlet temperatures with their own early-life means. Record the station, the measured degrees Rankine and the signed difference. A warmer or cooler reading at one station cannot identify the physical source of the change.",
+    "Review adjacent cycles from the same simulated engine. Check whether both compressor temperature channels move together and whether either reading returns to its usual range."
+  ]
+}

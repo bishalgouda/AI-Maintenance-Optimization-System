@@ -1,0 +1,18 @@
+{
+  "version": "fd001-six-v1",
+  "features": [
+    "sensor_2",
+    "sensor_3",
+    "sensor_4",
+    "sensor_7",
+    "sensor_11",
+    "sensor_15"
+  ],
+  "packages": {
+    "scikit-learn": "1.8.0",
+    "numpy": "2.3.5",
+    "joblib": "1.5.3"
+  },
+  "raw_sha256": "963b5e22825b34d8b21c69e1aeb4af3e647050eb672ee8834ba4b5d91d2de0f8",
+  "sha256": "aa85b9565070bc3a5d363102cfc08803b8d76eb4db59826857d342274ee5290d"
+}

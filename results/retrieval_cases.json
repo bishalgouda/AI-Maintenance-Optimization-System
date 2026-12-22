@@ -1,0 +1,82 @@
+[
+  [
+    "Compressor discharge temperature is drifting hotter than its early-life range.",
+    [
+      "TEMP-C"
+    ]
+  ],
+  [
+    "Pressure readings at the high pressure compressor outlet differ from baseline.",
+    [
+      "PRESS-C"
+    ]
+  ],
+  [
+    "The low pressure turbine exhaust temperature is unusually high.",
+    [
+      "TEMP-T"
+    ]
+  ],
+  [
+    "The ratio of bypass flow to core flow fell. What should I compare?",
+    [
+      "BYPASS"
+    ]
+  ],
+  [
+    "Gradual deterioration of engine performance across many operating cycles.",
+    [
+      "TREND"
+    ]
+  ],
+  [
+    "How do I interpret elevated risk of failure within thirty cycles?",
+    [
+      "RISK"
+    ]
+  ],
+  [
+    "Anomaly detector flagged an unusual combination of measurements.",
+    [
+      "ANOM"
+    ]
+  ],
+  [
+    "Check a possible data mapping error and the original sensor channel units.",
+    [
+      "VALID"
+    ]
+  ],
+  [
+    "Routine scheduled preventive review of simulator monitoring records.",
+    [
+      "PREV"
+    ]
+  ],
+  [
+    "Prepare a handover to a qualified maintenance engineer.",
+    [
+      "ESC"
+    ]
+  ],
+  [
+    "How long should I bake sourdough bread?",
+    []
+  ],
+  [
+    "Recover a forgotten email account password.",
+    []
+  ],
+  [
+    "Which fertilizer is best for a tomato plant?",
+    []
+  ],
+  [
+    "How do I replace the hydraulic pump on a farm tractor?",
+    []
+  ],
+  [
+    "What torque specification is approved for tightening a turbine casing bolt?",
+    []
+  ]
+]

@@ -1,0 +1,186 @@
+[
+  {
+    "snapshot_id": 1,
+    "assessment_id": 1,
+    "index_version": "76ed8ab6505d6ebb615703ac8d349ba7acf236738903625baff94a51d0e964ef",
+    "top_k": 3,
+    "created_at": "2026-12-04T11:22:23.654552+00:00",
+    "reading_id": 1,
+    "machine_id": 1,
+    "cycle": 1,
+    "family": "FD001",
+    "assessment_model": "fd001-six-v1",
+    "model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "policy": "fd001-evidence-v1",
+    "query": "FD001 simulated turbofan. Routine monitoring, below 30-cycle failure-risk cutoff (score 0.0020). Within anomaly threshold (score 0.4481). HPC outlet temperature sensor_3 above baseline: 1597 \u00b0R, signed difference +9.543, standardized deviation 2.0271859544851556. LPC outlet temperature sensor_2 below baseline: 642.2 \u00b0R, signed difference -0.1444, standardized deviation -0.3724439167902587.",
+    "minimum_cosine": 0.34,
+    "status": "matched",
+    "evidence": [
+      {
+        "id": "TEMP-C",
+        "title": "Compressor outlet temperature drift",
+        "equipment_family": "FD001",
+        "sensors": [
+          "sensor_2",
+          "sensor_3"
+        ],
+        "topic": "sensor",
+        "revision": "1.0",
+        "revised": "2026-12-04",
+        "authority": "Original educational simulation review; no manufacturer approval",
+        "sources": [
+          {
+            "title": "NASA Ames PCoE \u2014 Turbofan Engine Degradation Simulation",
+            "url": "https://zenodo.org/records/15346912"
+          },
+          {
+            "title": "NASA Glenn \u2014 Turbofan Thrust",
+            "url": "https://www.grc.nasa.gov/www/k-12/airplane/turbfan.html"
+          }
+        ],
+        "evidence_id": "TEMP-C/1.0/1.1",
+        "excerpt": "Compare LPC and HPC outlet temperatures with their own early-life means. Record the station, the measured degrees Rankine and the signed difference. A warmer or cooler reading at one station cannot identify the physical source of the change.",
+        "similarity": 0.43619856238365173
+      },
+      {
+        "id": "PREV",
+        "title": "Routine preventive maintenance review",
+        "equipment_family": "FD001",
+        "sensors": [],
+        "topic": "general",
+        "revision": "1.0",
+        "revised": "2026-12-04",
+        "authority": "Original educational simulation review; no manufacturer approval",
+        "sources": [
+          {
+            "title": "NASA Ames PCoE \u2014 Turbofan Engine Degradation Simulation",
+            "url": "https://zenodo.org/records/15346912"
+          },
+          {
+            "title": "Project Phase 2 \u2014 fd001-six-v1 model definition",
+            "url": "project:Phase_2_Completion.md"
+          }
+        ],
+        "evidence_id": "PREV/1.0/2.1",
+        "excerpt": "Use the simulator review log to identify gaps in monitoring coverage. The dataset supplies no approved service interval or task schedule for an actual engine.",
+        "similarity": 0.3676290512084961
+      },
+      {
+        "id": "VALID",
+        "title": "Sensor data validation and inspection",
+        "equipment_family": "FD001",
+        "sensors": [],
+        "topic": "general",
+        "revision": "1.0",
+        "revised": "2026-12-04",
+        "authority": "Original educational simulation review; no manufacturer approval",
+        "sources": [
+          {
+            "title": "NASA Ames PCoE \u2014 Turbofan Engine Degradation Simulation",
+            "url": "https://zenodo.org/records/15346912"
+          },
+          {
+            "title": "Project Phase 2 \u2014 fd001-six-v1 model definition",
+            "url": "project:Phase_2_Completion.md"
+          }
+        ],
+        "evidence_id": "VALID/1.0/2.1",
+        "excerpt": "If one measurement appears implausible, review repeated values, missing cycles and abrupt discontinuities in the stored series. Document the evidence for a data-quality concern separately from the ML assessment.",
+        "similarity": 0.36662203073501587
+      }
+    ]
+  },
+  {
+    "snapshot_id": 2,
+    "assessment_id": 200,
+    "index_version": "76ed8ab6505d6ebb615703ac8d349ba7acf236738903625baff94a51d0e964ef",
+    "top_k": 3,
+    "created_at": "2026-12-04T11:22:23.676677+00:00",
+    "reading_id": 200,
+    "machine_id": 1,
+    "cycle": 200,
+    "family": "FD001",
+    "assessment_model": "fd001-six-v1",
+    "model_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "policy": "fd001-evidence-v1",
+    "query": "FD001 simulated turbofan. Elevated 30-cycle failure risk (score 0.9998). Anomalous sensor pattern (score 0.7250). HPC outlet total pressure sensor_7 below baseline: 550.8 psia, signed difference -3.117, standardized deviation -4.900955543379536. LPT outlet temperature sensor_4 above baseline: 1432 \u00b0R, signed difference +29.01, standardized deviation 4.82867439509922.",
+    "minimum_cosine": 0.34,
+    "status": "matched",
+    "evidence": [
+      {
+        "id": "TEMP-T",
+        "title": "Turbine outlet temperature deviation",
+        "equipment_family": "FD001",
+        "sensors": [
+          "sensor_4"
+        ],
+        "topic": "sensor",
+        "revision": "1.0",
+        "revised": "2026-12-04",
+        "authority": "Original educational simulation review; no manufacturer approval",
+        "sources": [
+          {
+            "title": "NASA Ames PCoE \u2014 Turbofan Engine Degradation Simulation",
+            "url": "https://zenodo.org/records/15346912"
+          },
+          {
+            "title": "NASA Glenn \u2014 Turbofan Thrust",
+            "url": "https://www.grc.nasa.gov/www/k-12/airplane/turbfan.html"
+          }
+        ],
+        "evidence_id": "TEMP-T/1.0/1.1",
+        "excerpt": "Review the low-pressure turbine outlet temperature in degrees Rankine. Compare the current value with its healthy proxy and inspect neighboring cycles for persistence. This downstream temperature does not locate a defective component.",
+        "similarity": 0.5403233170509338
+      },
+      {
+        "id": "PRESS-C",
+        "title": "Compressor pressure deviations",
+        "equipment_family": "FD001",
+        "sensors": [
+          "sensor_7",
+          "sensor_11"
+        ],
+        "topic": "sensor",
+        "revision": "1.0",
+        "revised": "2026-12-04",
+        "authority": "Original educational simulation review; no manufacturer approval",
+        "sources": [
+          {
+            "title": "NASA Ames PCoE \u2014 Turbofan Engine Degradation Simulation",
+            "url": "https://zenodo.org/records/15346912"
+          },
+          {
+            "title": "NASA Glenn \u2014 Turbofan Thrust",
+            "url": "https://www.grc.nasa.gov/www/k-12/airplane/turbfan.html"
+          }
+        ],
+        "evidence_id": "PRESS-C/1.0/1.1",
+        "excerpt": "Compare HPC outlet total pressure and static pressure separately, in psia. Use each channel\u2019s own baseline and record whether the reading is higher or lower. Mixing the two pressure definitions can create an apparent discrepancy.",
+        "similarity": 0.45178407430648804
+      },
+      {
+        "id": "RISK",
+        "title": "Elevated 30-cycle failure-risk assessment",
+        "equipment_family": "FD001",
+        "sensors": [],
+        "topic": "risk",
+        "revision": "1.0",
+        "revised": "2026-12-04",
+        "authority": "Original educational simulation review; no manufacturer approval",
+        "sources": [
+          {
+            "title": "NASA Ames PCoE \u2014 Turbofan Engine Degradation Simulation",
+            "url": "https://zenodo.org/records/15346912"
+          },
+          {
+            "title": "Project Phase 2 \u2014 fd001-six-v1 model definition",
+            "url": "project:Phase_2_Completion.md"
+          }
+        ],
+        "evidence_id": "RISK/1.0/2.1",
+        "excerpt": "Compare recent risk scores and identify which measurements also depart from the early-life proxy. The uncalibrated classifier score does not specify a failed component or an exact failure cycle.",
+        "similarity": 0.40622517466545105
+      }
+    ]
+  }
+]
