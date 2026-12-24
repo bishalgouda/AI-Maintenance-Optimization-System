@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from .database import session
 from .models import User
-from .schemas import Login, Token, UserCreate, UserOut
+from .schemas import Login, Token, UserCreate, UserOut, ManagedUser, UserUpdate
 
 router = APIRouter(prefix="/api/auth")
 hasher = PasswordHasher()
@@ -43,7 +43,7 @@ def login(body: Login, request: Request, db: Session = Depends(session)):
         hasher.verify(digest, body.password)
     except (VerificationError, InvalidHashError):
         raise unauthorized()
-    if user is None or user.role not in ROLES:
+    if user is None or not user.active or user.role not in ROLES:
         raise unauthorized()
     now = datetime.now(timezone.utc)
     claims = {"sub": str(user.id), "iss": ISSUER, "iat": now,
@@ -62,7 +62,7 @@ def current_user(request: Request, credentials: HTTPAuthorizationCredentials = D
         user = db.get(User, int(claims["sub"]))
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
         raise unauthorized()
-    if user is None or user.role not in ROLES:
+    if user is None or not user.active or user.role not in ROLES:
         raise unauthorized()
     return user
 
@@ -103,6 +103,28 @@ def register_user(body: UserCreate, db: Session = Depends(session)):
     return create_user(db, body)
 
 
-@router.get("/users", response_model=list[UserOut], dependencies=[Depends(admin)])
+@router.get("/users", response_model=list[ManagedUser], dependencies=[Depends(admin)])
 def list_users(db: Session = Depends(session)):
     return db.scalars(select(User).order_by(User.id)).all()
+
+
+@router.patch("/users/{user_id}", response_model=ManagedUser)
+def update_user(user_id: int, body: UserUpdate, actor: User = Depends(admin),
+                db: Session = Depends(session)):
+    from sqlalchemy import text
+    changes = body.model_dump(exclude_unset=True)
+    if not changes or None in changes.values():
+        raise HTTPException(422, "Supply a role or account status")
+    db.execute(text("BEGIN IMMEDIATE"))
+    db.refresh(actor)
+    if not actor.active or actor.role != "admin":
+        raise HTTPException(403, "Administrator required")
+    user = db.get(User, user_id)
+    if user is None:
+        raise HTTPException(404, "User not found")
+    if actor.id == user.id and (changes.get("role", "admin") != "admin" or not changes.get("active", True)):
+        raise HTTPException(409, "Another administrator must change your access")
+    for field, value in changes.items():
+        setattr(user, field, value)
+    db.commit()
+    return user

@@ -27,18 +27,43 @@ class UserOut(Payload):
     role: Role
 
 
+class ManagedUser(UserOut):
+    active: bool
+
+
+class UserUpdate(Payload):
+    role: Role | None = None
+    active: bool | None = None
+
+
 class Token(Payload):
     access_token: str
     token_type: str = "bearer"
 
 
+Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Status = Literal["unknown", "operational", "under_maintenance", "offline"]
+
+
+class MachineUpdate(Payload):
+    name: Label | None = None
+    machine_type: Label | None = None
+    location: Label | None = None
+    operational_status: Status | None = None
+    active: bool | None = None
+
+
 class MachineIn(Payload):
+    machine_type: Label = "Turbofan"
+    location: Label = "Unspecified"
+    operational_status: Status = "unknown"
     code: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Z0-9_-]{1,64}$")]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     family: Literal["FD001"] = "FD001"
 
 
 class MachineOut(MachineIn):
+    active: bool
     id: int
 
 

@@ -14,7 +14,7 @@ from . import assessments, auth, evidence, machines, workflow
 from .knowledge import Retriever
 from .inference import ROOT, load_bundle
 from .config import Settings
-from .database import open_database, session
+from .database import open_database, session, migrate_management
 from .models import Base
 
 
@@ -26,6 +26,7 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
         engine = open_database(config.database)
         try:
             Base.metadata.create_all(engine)
+            migrate_management(engine)
             with Session(engine) as db:
                 auth.seed(db, config)
             app.state.engine = engine

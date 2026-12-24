@@ -1,5 +1,8 @@
 # AI Maintenance & Optimization System
 
+[Phase 8 user and machine management — Windows integration, API, permissions and first admin](Phase_8_Completion.md)
+
+
 A local engineering dashboard follows one simulated turbofan reading from sensor ingestion through ML assessment, evidence retrieval, report generation, engineer review and recorded action. Historical replay navigates the 200 operating cycles of NASA FD001 engine 100. The dashboard, predictive models and evidence index run locally. Only an explicitly requested eligible Gemini report uses the external provider.
 
 **Dashboard** http://127.0.0.1:8000/ · **API explorer** http://127.0.0.1:8000/docs · **Health** http://127.0.0.1:8000/api/health

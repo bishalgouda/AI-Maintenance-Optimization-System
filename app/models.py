@@ -10,6 +10,7 @@ class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(64), unique=True)
+    active: Mapped[bool] = mapped_column(default=True)
     password_hash: Mapped[str]
     role: Mapped[str] = mapped_column(default="engineer")
 
@@ -20,6 +21,10 @@ class Machine(Base):
     code: Mapped[str] = mapped_column(String(64), unique=True)
     name: Mapped[str]
     family: Mapped[str]
+    machine_type: Mapped[str] = mapped_column(default="Turbofan")
+    location: Mapped[str] = mapped_column(default="Unspecified")
+    operational_status: Mapped[str] = mapped_column(default="unknown")
+    active: Mapped[bool] = mapped_column(default=True)
 
 
 class Reading(Base):
