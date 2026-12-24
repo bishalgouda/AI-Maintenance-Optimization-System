@@ -3,13 +3,13 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
-from .auth import engineer
+from .auth import current_user, engineer
 from .database import session
 from .inference import score
 from .machines import lookup
 from .models import Assessment, Reading
 
-router = APIRouter(prefix="/api", dependencies=[Depends(engineer)])
+router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
 
 def serialize(row):
@@ -23,7 +23,7 @@ def find(db, reading_id):
     return db.scalar(select(Assessment).where(Assessment.reading_id == reading_id))
 
 
-@router.post("/readings/{reading_id}/assessment", status_code=201,
+@router.post("/readings/{reading_id}/assessment", status_code=201, dependencies=[Depends(engineer)],
              responses={200: {"description":"Previously assessed"}})
 def generate(reading_id: int, request: Request, response: Response, db: Session = Depends(session)):
     existing = find(db,reading_id)

@@ -12,6 +12,21 @@ class Login(Payload):
     password: str = Field(min_length=1, max_length=256)
 
 
+Role = Literal["admin", "engineer", "operator"]
+
+
+class UserCreate(Payload):
+    username: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_.-]{1,64}$")]
+    password: str = Field(min_length=16, max_length=256, repr=False)
+    role: Role
+
+
+class UserOut(Payload):
+    id: int
+    username: str
+    role: Role
+
+
 class Token(Payload):
     access_token: str
     token_type: str = "bearer"

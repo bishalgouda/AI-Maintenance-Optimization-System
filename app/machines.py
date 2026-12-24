@@ -5,12 +5,12 @@ from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
-from .auth import engineer
+from .auth import current_user, engineer
 from .database import session
 from .models import Machine, Reading
 from .schemas import MachineIn, MachineOut, ReadingIn, ReadingOut
 
-router = APIRouter(prefix="/api/machines", dependencies=[Depends(engineer)])
+router = APIRouter(prefix="/api/machines", dependencies=[Depends(current_user)])
 
 
 def lookup(db, machine_id):
@@ -20,7 +20,8 @@ def lookup(db, machine_id):
     return machine
 
 
-@router.post("", response_model=MachineOut, status_code=201)
+@router.post("", response_model=MachineOut, status_code=201,
+             dependencies=[Depends(engineer)])
 def register(body: MachineIn, db: Session = Depends(session)):
     statement = insert(Machine).values(**body.model_dump()).on_conflict_do_nothing(
         index_elements=["code"]).returning(Machine.id)
@@ -42,6 +43,7 @@ def get_machine(machine_id: int, db: Session = Depends(session)):
 
 
 @router.post("/{machine_id}/readings", response_model=ReadingOut, status_code=201,
+             dependencies=[Depends(engineer)],
              responses={200: {"description": "Identical replay"}, 409: {"description": "Cycle conflict"}})
 def ingest(machine_id: int, body: ReadingIn, response: Response, db: Session = Depends(session)):
     lookup(db, machine_id)

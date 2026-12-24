@@ -2,21 +2,23 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .database import session
 from .models import User
-from .schemas import Login, Token
+from .schemas import Login, Token, UserCreate, UserOut
 
 router = APIRouter(prefix="/api/auth")
 hasher = PasswordHasher()
 bearer = HTTPBearer(auto_error=False)
 ISSUER = "fd001-maintenance"
+ROLES = {"admin", "engineer", "operator"}
 
 
 def seed(db, settings):
@@ -39,9 +41,9 @@ def login(body: Login, request: Request, db: Session = Depends(session)):
     digest = user.password_hash if user else request.app.state.dummy_hash
     try:
         hasher.verify(digest, body.password)
-    except VerifyMismatchError:
+    except (VerificationError, InvalidHashError):
         raise unauthorized()
-    if user is None:
+    if user is None or user.role not in ROLES:
         raise unauthorized()
     now = datetime.now(timezone.utc)
     claims = {"sub": str(user.id), "iss": ISSUER, "iat": now,
@@ -49,8 +51,8 @@ def login(body: Login, request: Request, db: Session = Depends(session)):
     return Token(access_token=jwt.encode(claims, request.app.state.secret, algorithm="HS256"))
 
 
-def engineer(request: Request, credentials: HTTPAuthorizationCredentials = Depends(bearer),
-             db: Session = Depends(session)):
+def current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(bearer),
+                 db: Session = Depends(session)):
     if not credentials:
         raise unauthorized()
     try:
@@ -60,6 +62,47 @@ def engineer(request: Request, credentials: HTTPAuthorizationCredentials = Depen
         user = db.get(User, int(claims["sub"]))
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
         raise unauthorized()
-    if user is None or user.role != "engineer":
+    if user is None or user.role not in ROLES:
         raise unauthorized()
     return user
+
+def engineer(user: User = Depends(current_user)):
+    """Maintenance actions require engineer or administrator privileges."""
+    if user.role not in {"engineer", "admin"}:
+        raise HTTPException(403, "Maintenance engineer or administrator required")
+    return user
+
+
+def admin(user: User = Depends(current_user)):
+    if user.role != "admin":
+        raise HTTPException(403, "Administrator required")
+    return user
+
+
+def create_user(db: Session, body: UserCreate):
+    user = User(username=body.username, role=body.role,
+                password_hash=hasher.hash(body.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Username already registered")
+    db.refresh(user)
+    return user
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(current_user)):
+    return user
+
+
+@router.post("/users", response_model=UserOut, status_code=201,
+             dependencies=[Depends(admin)])
+def register_user(body: UserCreate, db: Session = Depends(session)):
+    return create_user(db, body)
+
+
+@router.get("/users", response_model=list[UserOut], dependencies=[Depends(admin)])
+def list_users(db: Session = Depends(session)):
+    return db.scalars(select(User).order_by(User.id)).all()
