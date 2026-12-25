@@ -25,7 +25,7 @@ def main():
         url = f"http://127.0.0.1:{port}"
         database = Path(folder) / "browser.sqlite"
         password = secrets.token_urlsafe(24)
-        env = dict(os.environ, DATABASE_PATH=str(database), ENGINEER_USERNAME="engineer",
+        env = dict(os.environ, DATABASE_BACKEND="sqlite", DATABASE_PATH=str(database), ENGINEER_USERNAME="engineer",
                    ENGINEER_PASSWORD=password, JWT_SECRET=secrets.token_urlsafe(48), GEMINI_API_KEY="")
         server = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port)],
                                   env=env, stdout=subprocess.DEVNULL)
