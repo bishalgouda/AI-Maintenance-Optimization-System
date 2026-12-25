@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
+from sqlalchemy import URL
 
 
 @dataclass(frozen=True)
@@ -15,14 +16,32 @@ class Settings:
     gemini_key: str = field(default="", repr=False)
     gemini_model: str = "gemini-3.1-flash-lite"
 
+    postgres_url: URL | None = field(default=None, repr=False)
+
+    @property
+    def database_target(self):
+        return self.postgres_url or self.database
+
     @classmethod
     def load(cls):
         load_dotenv(".env")
+        backend = os.getenv("DATABASE_BACKEND", "sqlite").strip().lower()
+        if backend not in {"sqlite", "postgresql"}:
+            raise ValueError("DATABASE_BACKEND must be sqlite or postgresql")
+        url = None
+        if backend == "postgresql":
+            password = os.getenv("POSTGRES_PASSWORD")
+            if not password:
+                raise ValueError("Configure POSTGRES_PASSWORD privately")
+            url = URL.create("postgresql+psycopg", username=os.getenv("POSTGRES_USER","maintenance"),
+                             password=password, host=os.getenv("POSTGRES_HOST","127.0.0.1"),
+                             port=int(os.getenv("POSTGRES_PORT","5432")),
+                             database=os.getenv("POSTGRES_DB","maintenance"))
         return cls(Path(os.getenv("DATABASE_PATH", "data/maintenance.sqlite3")),
                    os.getenv("ENGINEER_USERNAME", "engineer").strip(),
                    os.getenv("ENGINEER_PASSWORD", ""), os.getenv("JWT_SECRET", ""),
                    os.getenv("GEMINI_API_KEY", "").strip(),
-                   os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip())
+                   os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip(), url)
 
     def validate(self):
         if not 1 <= len(self.username) <= 64 or not 16 <= len(self.password) <= 256:

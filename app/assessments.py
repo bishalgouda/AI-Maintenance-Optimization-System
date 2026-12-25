@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
-from sqlalchemy.dialects.sqlite import insert
+from .database import conflict_insert
 from sqlalchemy.orm import Session
 
 from .auth import current_user, engineer
@@ -36,7 +36,7 @@ def generate(reading_id: int, request: Request, response: Response, db: Session 
         values = score(request.app.state.bundle, db.get(Reading,reading_id).sensors)
     except ValueError as error:
         raise HTTPException(422,str(error)) from error
-    statement = insert(Assessment).values(reading_id=reading_id, **values).on_conflict_do_nothing(
+    statement = conflict_insert(db, Assessment).values(reading_id=reading_id, **values).on_conflict_do_nothing(
         index_elements=["reading_id"]).returning(Assessment.id)
     new_id = db.scalar(statement)
     db.commit()
