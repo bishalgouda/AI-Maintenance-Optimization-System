@@ -9,3 +9,10 @@ data/
 *.db
 *.sqlite
 *.sqlite3
+.env.*
+!.env.example
+*.dump
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm

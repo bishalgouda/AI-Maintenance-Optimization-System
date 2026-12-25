@@ -109,6 +109,7 @@ def build(root=ROOT):
 
 class Retriever:
     def __init__(self,root=ROOT):
+        self.ranking = None
         self.rows = chunks(root/"knowledge")
         self.encoder = Encoder(root/"encoder")
         path = root/"artifacts/evidence.npz"
@@ -122,7 +123,7 @@ class Retriever:
         self.version = digest(canonical([POLICY,REV,self.encoder.fingerprint,digest(canonical(self.rows)),
                                          digest(self.matrix.tobytes()),FLOOR]))
 
-    def search(self, query, family, k=3, sensors=None, flags=None, minimum=FLOOR):
+    def search(self, query, family, k=3, sensors=None, flags=None, minimum=FLOOR, db=None):
         candidates = []
         for i,row in enumerate(self.rows):
             if row["equipment_family"] != family:
@@ -135,8 +136,11 @@ class Retriever:
         if not candidates:
             return []
         query_vector = self.encoder.encode([query])[0]
-        scores = self.matrix[candidates] @ query_vector
-        ranked = sorted(zip(candidates,scores),key=lambda p:(-p[1],self.rows[p[0]]["evidence_id"]))
+        if self.ranking is None:
+            scores = self.matrix[candidates] @ query_vector
+            ranked = sorted(zip(candidates,scores),key=lambda p:(-p[1],self.rows[p[0]]["evidence_id"]))
+        else:
+            ranked = self.ranking.rank(self.version, candidates, query_vector, db)
         evidence, seen = [], set()
         for i,similarity in ranked:
             row = self.rows[i]

@@ -2,11 +2,10 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
-from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 
 from .auth import engineer
-from .database import session
+from .database import conflict_insert, session
 from .knowledge import FLOOR, POLICY, REV, assessment_query
 from .models import Assessment, EvidenceSnapshot, Machine, Reading
 
@@ -40,12 +39,16 @@ def retrieve(assessment_id: int, request: Request, response: Response,
         query, sensors, flags = assessment_query(machine.family,assessment)
     except (KeyError,IndexError,TypeError,ValueError) as error:
         raise HTTPException(422,"Assessment lacks supported deviation metadata") from error
-    evidence = engine.search(query,machine.family,top_k,sensors,flags)
+    from .vector_search import VectorIndexUnavailable
+    try:
+        evidence = engine.search(query,machine.family,top_k,sensors,flags,db=db)
+    except VectorIndexUnavailable:
+        raise HTTPException(503, "Evidence index unavailable; check storage health") from None
     payload = dict(reading_id=reading.id,machine_id=machine.id,cycle=reading.cycle,family=machine.family,
                    assessment_model=assessment.model_version,model_revision=REV,policy=POLICY,
                    query=query,minimum_cosine=FLOOR,status="matched" if evidence else "insufficient_evidence",
                    evidence=evidence)
-    new = db.scalar(insert(EvidenceSnapshot).values(**key,created_at=datetime.now(timezone.utc).isoformat(),
+    new = db.scalar(conflict_insert(db, EvidenceSnapshot).values(**key,created_at=datetime.now(timezone.utc).isoformat(),
                     payload=payload).on_conflict_do_nothing(index_elements=list(key)).returning(EvidenceSnapshot.id))
     db.commit()
     if new is None:

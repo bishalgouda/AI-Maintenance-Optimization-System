@@ -8,7 +8,7 @@ root=Path(__file__).resolve().parents[1]
 tmp=tempfile.TemporaryDirectory()
 pw=secrets.token_urlsafe(26)
 key=secrets.token_urlsafe(45)
-env=dict(os.environ,DATABASE_PATH=tmp.name+'/demo.sqlite',ENGINEER_USERNAME='engineer',ENGINEER_PASSWORD=pw,JWT_SECRET=key,GEMINI_API_KEY='')
+env=dict(os.environ, DATABASE_BACKEND="sqlite",DATABASE_PATH=tmp.name+'/demo.sqlite',ENGINEER_USERNAME='engineer',ENGINEER_PASSWORD=pw,JWT_SECRET=key,GEMINI_API_KEY='')
 url='http://127.0.0.1:18651'
 server=subprocess.Popen([sys.executable,'-m','uvicorn','app.main:app','--port','18651'],cwd=root,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 try:
@@ -46,8 +46,10 @@ try:
   page.locator('#sensor').select_option('sensor_11')
   assert page.evaluate("Chart.getChart('sensorchart').data.datasets[0].data.length")==200
   btn('Reset playback').click();expect(page.locator('#slider')).to_have_value('0')
-  btn('Next cycle').click();btn('Previous cycle').click();page.locator('#speed').select_option('4')
-  n=len(requests);btn('Play').click();page.wait_for_timeout(750);btn('Pause').click()
+  btn('Next cycle').click();btn('Previous cycle').click();page.locator('#speed').select_option('1')
+  n=len(requests);btn('Play').click()
+  page.wait_for_function("Number(document.getElementById('slider').value) > 0")
+  btn('Pause').click()
   assert int(page.locator('#slider').input_value())>0
   assert not any(method=='POST' for method,path in requests[n:])
   page.locator('#slider').fill('199');page.locator('#slider').dispatch_event('change')

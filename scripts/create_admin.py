@@ -18,7 +18,7 @@ from app.schemas import UserCreate
 def main():
     config = Settings.load()
     config.validate()
-    if not config.database.is_file():
+    if config.postgres_url is None and not config.database.is_file():
         raise SystemExit("Start the application once to initialize the configured database.")
     username = input("New administrator username: ").strip()
     password = getpass("Password (at least 16 characters): ")
@@ -28,7 +28,7 @@ def main():
         body = UserCreate(username=username, password=password, role="admin")
     except ValidationError:
         raise SystemExit("Invalid username or password. Use 1–64 letters, digits, dots, underscores or hyphens, and a 16–256 character password.")
-    engine = open_database(config.database)
+    engine = open_database(config.database_target)
     try:
         with Session(engine) as db:
             try:

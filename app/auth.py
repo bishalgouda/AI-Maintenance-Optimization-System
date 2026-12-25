@@ -6,7 +6,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
-from sqlalchemy.dialects.sqlite import insert
+from .database import conflict_insert, lock_management
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,7 @@ ROLES = {"admin", "engineer", "operator"}
 def seed(db, settings):
     existing = db.scalar(select(User.id).where(User.username == settings.username))
     if existing is None:
-        db.execute(insert(User).values(username=settings.username, role="engineer",
+        db.execute(conflict_insert(db, User).values(username=settings.username, role="engineer",
                    password_hash=hasher.hash(settings.password)).on_conflict_do_nothing(
                        index_elements=["username"]))
         db.commit()
@@ -111,11 +111,10 @@ def list_users(db: Session = Depends(session)):
 @router.patch("/users/{user_id}", response_model=ManagedUser)
 def update_user(user_id: int, body: UserUpdate, actor: User = Depends(admin),
                 db: Session = Depends(session)):
-    from sqlalchemy import text
     changes = body.model_dump(exclude_unset=True)
     if not changes or None in changes.values():
         raise HTTPException(422, "Supply a role or account status")
-    db.execute(text("BEGIN IMMEDIATE"))
+    lock_management(db, "users")
     db.refresh(actor)
     if not actor.active or actor.role != "admin":
         raise HTTPException(403, "Administrator required")

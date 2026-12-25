@@ -1,8 +1,8 @@
 from datetime import timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select, or_, text
-from sqlalchemy.dialects.sqlite import insert
+from sqlalchemy import select, or_
+from .database import conflict_insert, lock_management
 from sqlalchemy.orm import Session
 
 from .auth import current_user, engineer, admin
@@ -23,7 +23,7 @@ def lookup(db, machine_id):
 @router.post("", response_model=MachineOut, status_code=201,
              dependencies=[Depends(engineer)])
 def register(body: MachineIn, db: Session = Depends(session)):
-    statement = insert(Machine).values(**body.model_dump()).on_conflict_do_nothing(
+    statement = conflict_insert(db, Machine).values(**body.model_dump()).on_conflict_do_nothing(
         index_elements=["code"]).returning(Machine.id)
     machine_id = db.scalar(statement)
     if machine_id is None:
@@ -68,7 +68,7 @@ def get_machine(machine_id: int, db: Session = Depends(session)):
              dependencies=[Depends(engineer)],
              responses={200: {"description": "Identical replay"}, 409: {"description": "Cycle conflict"}})
 def ingest(machine_id: int, body: ReadingIn, response: Response, db: Session = Depends(session)):
-    db.execute(text("BEGIN IMMEDIATE"))
+    lock_management(db, "machines")
     machine = lookup(db, machine_id)
     stamp = body.observed_at.astimezone(timezone.utc).isoformat()
     values = body.sensors.model_dump()
@@ -78,7 +78,7 @@ def ingest(machine_id: int, body: ReadingIn, response: Response, db: Session = D
             response.status_code = 200
             return prior
         raise HTTPException(409, "Machine is inactive")
-    statement = insert(Reading).values(machine_id=machine_id, cycle=body.cycle,
+    statement = conflict_insert(db, Reading).values(machine_id=machine_id, cycle=body.cycle,
         observed_at=stamp, sensors=values).on_conflict_do_nothing(
             index_elements=["machine_id", "cycle"]).returning(Reading.id)
     reading_id = db.scalar(statement)

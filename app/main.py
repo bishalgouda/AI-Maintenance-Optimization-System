@@ -7,15 +7,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from . import assessments, auth, evidence, machines, workflow
 from .knowledge import Retriever
 from .inference import ROOT, load_bundle
 from .config import Settings
-from .database import open_database, session, migrate_management
-from .models import Base
+from .database import open_database, session, initialize_schema
 
 
 def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROOT):
@@ -23,10 +22,9 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
     async def lifespan(app):
         config = settings or Settings.load()
         config.validate()
-        engine = open_database(config.database)
+        engine = open_database(config.database_target)
         try:
-            Base.metadata.create_all(engine)
-            migrate_management(engine)
+            initialize_schema(engine)
             with Session(engine) as db:
                 auth.seed(db, config)
             app.state.engine = engine
@@ -39,9 +37,13 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
                 logging.getLogger(__name__).warning("%s", error)
                 app.state.bundle = None
             try:
-                app.state.retriever = Retriever(evidence_root)
+                retriever = Retriever(evidence_root)
+                if engine.dialect.name == "postgresql":
+                    from .vector_search import PostgresRanking
+                    retriever.ranking = PostgresRanking(engine, retriever)
+                app.state.retriever = retriever
             except Exception as error:
-                logging.getLogger(__name__).warning("Evidence assets unavailable: %s", error)
+                logging.getLogger(__name__).warning("Evidence assets unavailable (%s)", type(error).__name__)
                 app.state.retriever = None
             yield
         finally:
@@ -75,6 +77,26 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
     def health(db: Session = Depends(session)):
         db.execute(text("SELECT 1"))
         return {"status": "ok", "database": "reachable"}
+
+    @app.get("/api/health/storage")
+    def storage(request: Request, db: Session = Depends(session)):
+        backend = db.get_bind().dialect.name
+        try:
+            db.execute(text("SELECT 1"))
+            revision = (db.scalar(text("SELECT version FROM maintenance_schema WHERE singleton=1"))
+                        if backend == "postgresql" else db.scalar(text("PRAGMA user_version")))
+            retriever = request.app.state.retriever
+            vector = None
+            if backend == "postgresql":
+                vector = db.scalar(text("SELECT extversion FROM pg_extension WHERE extname='vector'"))
+            ready = revision == 9 and retriever is not None
+            if backend == "postgresql":
+                ready = ready and bool(vector) and retriever.ranking.ready(db, retriever)
+        except SQLAlchemyError:
+            raise HTTPException(503, "Database or retrieval schema unavailable") from None
+        return JSONResponse(status_code=200 if ready else 503, content=dict(
+            backend=backend, schema_revision=revision, retrieval_ready=bool(ready),
+            retrieval_backend="pgvector" if backend=="postgresql" else "numpy", vector_version=vector))
 
     return app
 
