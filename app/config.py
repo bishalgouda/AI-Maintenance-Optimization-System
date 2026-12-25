@@ -18,12 +18,20 @@ class Settings:
 
     postgres_url: URL | None = field(default=None, repr=False)
 
+    hosted: bool = False
+
     @property
     def database_target(self):
         return self.postgres_url or self.database
 
     @classmethod
     def load(cls):
+        if os.getenv("APP_ENV") == "production" or os.getenv("RENDER")=="true" or os.getenv("DATABASE_URL"):
+            from .hosted import hosted_url
+            return cls(Path("unused"),os.getenv("BOOTSTRAP_ADMIN_USERNAME",""),
+                       os.getenv("BOOTSTRAP_ADMIN_PASSWORD",""),os.getenv("JWT_SECRET",""),
+                       os.getenv("GEMINI_API_KEY",""),os.getenv("GEMINI_MODEL","gemini-3.1-flash-lite"),
+                       hosted_url(os.getenv("DATABASE_URL","")),hosted=True)
         load_dotenv(".env")
         backend = os.getenv("DATABASE_BACKEND", "sqlite").strip().lower()
         if backend not in {"sqlite", "postgresql"}:
@@ -44,6 +52,13 @@ class Settings:
                    os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip(), url)
 
     def validate(self):
+        if self.hosted:
+            if (not self.postgres_url or len(self.secret.strip().encode())<32 or
+                    self.secret in {self.password,self.postgres_url.password,self.gemini_key} or
+                    (self.password and (len(self.password)<20 or self.password in
+                     {self.postgres_url.password,self.gemini_key}))):
+                raise ValueError("Use separate, strong deployment credentials")
+            return
         if not self.username.strip() or not self.password.strip() or not self.secret.strip():
             raise ValueError("Configure nonblank account credentials and signing secret.")
         if not 1 <= len(self.username) <= 64 or not 16 <= len(self.password) <= 256:

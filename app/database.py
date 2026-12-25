@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session
 
 def open_database(path):
     if isinstance(path, URL):
-        return create_engine(path, pool_pre_ping=True, hide_parameters=True,
+        limits = dict(pool_size=2,max_overflow=1,pool_timeout=8,pool_recycle=240) if path.query.get("sslmode") else {}
+        return create_engine(path, **limits, pool_pre_ping=True, hide_parameters=True,
                              connect_args={"connect_timeout": 5})
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(URL.create("sqlite", database=str(path.resolve())),

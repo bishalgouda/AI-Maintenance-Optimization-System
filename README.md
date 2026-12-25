@@ -1,5 +1,7 @@
 # AI Maintenance & Optimization System
 
+**Hosted deployment** — Follow the [Phase 12 Windows, Render and Neon guide](Phase_12_Completion.md) for a fresh hosted database and deployment checks. The local setup below remains separate.
+
 Explore 200 historical cycles from NASA FD001 engine 100. Select a cycle to inspect measured deviations, compare model outputs, retrieve sources and record a human decision. The system simulates a maintenance workflow for education. It has no physical sensor connection or control authority.
 
 **Upgrading an existing clone?** Follow the [Phase 11 PowerShell guide](Phase_11_Completion.md) before changing anything. It covers backups, three ordered patches, dedicated test databases, account recovery, deployment, rollback and troubleshooting. Keep the existing .env, virtual environment and Compose project. Sign in again after upgrading.
