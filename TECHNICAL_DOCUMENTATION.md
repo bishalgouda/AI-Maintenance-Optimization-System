@@ -23,7 +23,7 @@ Ingest six native-unit channels, separate anomaly from failure risk, identify re
 
 ## Technology stack
 
-Python 3.12, FastAPI, Uvicorn, SQLAlchemy, SQLite, Pydantic, PyJWT and Argon2 serve the API. NumPy, pandas, scikit-learn, Joblib and Matplotlib implement training and reporting. The local Sentence Transformers encoder runs in ONNX Runtime with the bundled tokenizer. Google Gen AI serves optional generation. HTML, CSS, JavaScript and Chart.js implement the dashboard. Pytest, HTTPX and Playwright exercise backend and browser behavior. Exact package pins are in the four requirements manifests.
+Python 3.12, FastAPI, Uvicorn, SQLAlchemy, SQLite or PostgreSQL with pgvector, Pydantic, PyJWT and Argon2 serve the API. NumPy, pandas, scikit-learn, Joblib and Matplotlib implement training and reporting. The local Sentence Transformers encoder runs in ONNX Runtime with the bundled tokenizer. Google Gen AI serves optional generation. HTML, CSS, JavaScript and Chart.js implement the dashboard. Pytest, HTTPX and Playwright exercise backend and browser behavior. Exact package pins are in the requirements manifests.
 
 ## Dataset, acquisition and labels
 
@@ -225,30 +225,92 @@ JWT is held in memory and sessionStorage for this browser tab. Logout clears it.
 
 Machines own ordered readings. Each reading can have one assessment. Assessments can yield multiple evidence snapshots; each processed snapshot is uniquely associated with a recommendation through its review row. The recommendation also references its assessment. The review carries final status, comment, reviewer identity and time. Each maintenance record references the approved recommendation and authenticated technician. Its UUID receipt protects retries. See the [entity diagram](docs/diagrams/05-database.svg) and ORM declarations in app/models.py for exact relationships.
 
+The core schema stays at revision 9. The ER diagram uses dashed lines for logical references. Optional knowledge_revisions stores code and revision keys, active state, metadata, passages and vectors. PostgreSQL also stores knowledge_vectors by index version and position. Bundled vectors can exist without any upload. PostgreSQL tracks the revision in maintenance_schema while SQLite uses PRAGMA user_version. Optional admin_audit stores a numeric key, UTC occurred_at, nullable actor_id, action, target and nullable request_id. Original evidence is self-contained across document revisions.
+
+## Health index and prioritization
+
+The existing Logistic Regression, Isolation Forest and early-life deviation baselines supply all measurements. The read-time policy fd001-health-v1 deducts points from 100. It uses the persisted model version and never needs later cycles.
+
+| Component | Deduction |
+|---|---|
+| Risk | 50 × the uncalibrated 30-cycle risk score |
+| Anomaly | 25 when the persisted Isolation Forest flag is true, otherwise 0 |
+| Deviation | 5 × the largest absolute valid sensor z-score, capped at 25 points |
+
+The two continuous deductions are rounded to two decimals. The final index is rounded to one decimal. Scores below 40 are critical, 40 to below 75 are watch, and 75 or above are stable. Missing baseline statistics for every channel yield unavailable health. The weights and bands are demonstration heuristics. The index is neither calibrated failure probability nor remaining useful life. These signals may be correlated.
+
+The trend window requires ten consecutive assessed cycles from the same model version. It compares the latest five means against the preceding five. Risk change of at least +0.10 triggers attention. A sensor triggers when the recent absolute mean z-score reaches 2 and its distance from zero increased by at least 0.5. A gap or version change suppresses trend inference until another complete window exists. The API loads preceding context for paginated history.
+
+An elevated risk classification receives elevated review priority. An anomaly or trend trigger receives attention. Other cases are routine. The active fleet queue sorts by priority, then lowest health and machine ID. Review plans expose the reasons and up to two matching curated citations for inspection or preventive review. Without curated support, proposed steps stay empty. A trend indicates statistical movement. Mechanical diagnosis requires further evidence. The workflow records engineer decisions and actions, with no industrial actuation or measured energy-savings claim.
+
+### Measured historical replay examples
+
+Recomputed from the bundled engine 100 trajectory and existing trained artifacts. These are illustrative per-cycle outputs, independent of classifier evaluation metrics.
+
+| Cycle | Health | Status | Priority | Risk score | Flagged trend channels |
+|---:|---:|---|---|---:|---|
+| 1 | 89.8 | Stable | Routine | 0.00198 | Window unavailable |
+| 100 | 89.0 | Stable | Routine | 0.04334 | None |
+| 150 | 73.9 | Watch | Attention | 0.21167 | sensor_3, sensor_4 |
+| 175 | 19.4 | Critical | Elevated | 0.78241 | sensor_3 |
+| 200 | 0.5 | Critical | Elevated | 0.99977 | sensor_7 |
+
+## Knowledge API, provenance and limitations
+
+| Route | Access and contract |
+|---|---|
+| PUT /api/knowledge/documents/{code} | Admin. Raw bytes with application/pdf or text/plain. Supply title, filename and kind (manual, sop, troubleshooting) as query parameters. Use 1–48 uppercase letters, digits, hyphens or underscores for the code. |
+| GET /api/knowledge/documents | Admin or engineer. Revision history, filename, SHA-256, uploader, encoder identity, publication time, chunk count and state. |
+| DELETE /api/knowledge/documents/{code}/{revision} | Admin. Use the returned full ID including UPLOAD- and the numeric revision. Soft archive retains history. |
+| GET /api/knowledge/search?q=compressor&top_k=3 | Admin or engineer. Query length 2–500, top_k 1–5, returned corpus version, similarity and source citations. |
+| Existing assessment endpoints | Include health and trend objects when available. |
+| Existing assessment evidence endpoints | Preserve snapshots and add a review plan to newly computed results. Prior snapshots keep their stored payloads. |
+
+The app accepts UTF-8 text and text-bearing PDFs up to 4 MiB, 60 PDF pages, 180,000 extracted characters and 400 page-bounded passages of up to 72 words and 2,000 characters each. PDF extraction runs in a subprocess with a 15-second timeout. Linux additionally limits its address space. Windows has the timeout without the Linux memory limit. Scanned PDFs need external OCR. Encrypted, malformed, empty and unsupported files are rejected. Only authorized admins should submit documents from permitted sources. File validation cannot guarantee hostile PDFs are harmless.
+
+The original file is discarded after extraction. The application stores passages, attribution, checksums and 384-dimensional MiniLM embeddings. SQLite uses normalized local vectors and PostgreSQL uses exact pgvector cosine ranking. Search merges the best matching passage per document at the existing 0.34 cutoff. Uploaded documents are classified as general FD001 references by the admin. Their subject relevance depends on the text and embeddings. Standalone searches return their query and index identity. Assessment retrieval persists the complete trace. No separate user search log is collected.
+
+Revision-specific IDs and the active corpus fingerprint bind evidence to its source. An identical active upload reuses its revision. A new publication supersedes earlier content. Archiving the latest revision does not silently restore an older one. Stored evidence and reports retain their content. The review-plan policy version creates a new retrieval identity when upgrading from Phase 9. Existing saved recommendations and snapshots remain accessible.
+
+Untrusted excerpts are displayed as escaped text. They can inform human review and appear in evidence-only results. The Gemini client receives only eligible curated evidence. An upload-only match produces an explicit uploaded_references_only fallback. Uploaded text cannot directly become a suggested action. The knowledge component is designed for a small local corpus. Search evaluates each current document, and retained historical revisions consume storage. There is no bulk OCR, automatic external document fetching or physical control integration.
+
 ## API inventory
+
+Generated from the FastAPI OpenAPI schema. See /docs for inputs and responses.
 
 | Method | Route | Operation |
 |---|---|---|
-| POST | /api/auth/login | Login |
-| GET | /api/machines | Machines |
-| POST | /api/machines | Register |
-| GET | /api/machines/{machine_id} | Get Machine |
-| POST | /api/machines/{machine_id}/readings | Ingest |
-| GET | /api/machines/{machine_id}/readings | History |
-| POST | /api/readings/{reading_id}/assessment | Generate |
-| GET | /api/readings/{reading_id}/assessment | Get Assessment |
-| GET | /api/machines/{machine_id}/assessments | History |
-| POST | /api/assessments/{assessment_id}/evidence | Retrieve |
-| GET | /api/assessments/{assessment_id}/evidence | History |
-| POST | /api/assessments/{aid}/evidence/{sid}/recommendation | Create |
-| GET | /api/recommendations/{rid} | Retrieve |
-| GET | /api/machines/{mid}/recommendations | Recommendations |
-| PUT | /api/recommendations/{rid}/review | Review Case |
-| PUT | /api/recommendations/{rid}/actions/{request_id} | Record Action |
-| GET | /api/machines/{mid}/maintenance | Maintenance |
-| GET | /api/health | Health |
-
-Login and health are public. Data operations require an engineer bearer token. The root dashboard serves the login interface before authentication. The interactive schema and request bodies are available at /docs. The database is opened relative to the application working directory unless an absolute DATABASE_PATH is configured.
+| PUT | `/api/knowledge/documents/{code}` | Upload |
+| GET | `/api/knowledge/documents` | Listing |
+| DELETE | `/api/knowledge/documents/{code}/{revision}` | Archive |
+| GET | `/api/knowledge/search` | Semantic Search |
+| POST | `/api/auth/login` | Login |
+| GET | `/api/auth/me` | Me |
+| GET | `/api/auth/users` | List Users |
+| POST | `/api/auth/users` | Register User |
+| PATCH | `/api/auth/users/{user_id}` | Update User |
+| GET | `/api/auth/audit` | Audit History |
+| POST | `/api/machines` | Register |
+| GET | `/api/machines` | Machines |
+| PATCH | `/api/machines/{machine_id}` | Update Machine |
+| GET | `/api/machines/{machine_id}` | Get Machine |
+| POST | `/api/machines/{machine_id}/readings` | Ingest |
+| GET | `/api/machines/{machine_id}/readings` | History |
+| POST | `/api/readings/{reading_id}/assessment` | Generate |
+| GET | `/api/readings/{reading_id}/assessment` | Get Assessment |
+| GET | `/api/machines/{machine_id}/assessments` | History |
+| POST | `/api/assessments/{assessment_id}/evidence` | Retrieve |
+| GET | `/api/assessments/{assessment_id}/evidence` | History |
+| POST | `/api/assessments/{aid}/evidence/{sid}/recommendation` | Create |
+| GET | `/api/recommendations/{rid}` | Retrieve |
+| GET | `/api/machines/{mid}/recommendations` | Recommendations |
+| PUT | `/api/recommendations/{rid}/review` | Review Case |
+| PUT | `/api/recommendations/{rid}/actions/{request_id}` | Record Action |
+| GET | `/api/machines/{mid}/maintenance` | Maintenance |
+| GET | `/api/health` | Health |
+| GET | `/api/health/storage` | Storage |
+| GET | `/api/live` | Live |
+| GET | `/api/ready` | Ready |
 
 ## Independent project contributions
 
@@ -260,37 +322,44 @@ Login and health are public. Data operations require an engineer bearer token. T
 
 These are contributions of this implementation. The evaluation does not establish research priority or global novelty.
 
-## Testing and actual results
+## Observability and access
 
+- Each HTTP response gets X-Request-ID. JSON api.request and api.error events carry a route template, method, outcome, actor ID when resolved and milliseconds to response headers. This excludes streaming transfer time. Correlate with ml.inference, rag.search and gemini.request. The last event records an outcome including skipped generation and fallback reasons. Reusing saved work need not produce a new inference or provider event.
+- Application events omit raw URLs, query values, headers, submitted data, document contents, exception text and provider payloads. Access logging is disabled. Keep database, proxy and SDK debugging off. Restrict logs and rotate them. Compose limits app JSON logs to three 10 MB files. Monitor 429 and 5xx counts, latency and fallback frequency. No alert server is installed.
+- Admins can use /docs with their local bearer session to call GET /api/auth/audit?limit=50. Pass before equal to the last returned ID for the next page, up to 200 entries per request. Audit data includes UTC time, action, target ID or version, actor and correlation ID when available. Local CLI actions have no web actor. User administration, admin machine changes, document publication or archive and password resets write audit rows in the change transaction. Reads use request logs. The audit table is created on first use and included in optional SQLite transfer. It is neither tamper-proof nor automatically purged.
+- Argon2 verification includes a dummy hash for unknown accounts. The API checks HS256, issuer, subject, issue and expiry times, password-bound session tag and current active database role. Sessions last 30 minutes. Per-process throttling allows five unsuccessful or in-flight attempts per account and 40 per client address in a rolling minute. HTTP 429 supplies Retry-After. Restart clears counters. The bounded 10,000-key cache can evict old entries. Use a shared limiter before multi-worker scaling.
+- Operators monitor machines and saved analytics. Engineers and admins can register machines, ingest, assess, retrieve, review and record. Admins control users, machine edits, publications and audit history. No automatic maintenance is performed.
+- Validate upload length before and during streaming. Reject malformed filenames, control characters, invalid media and incompatible content. PDF parsing uses a time-limited child process with restricted environment. Untrusted passages stay out of Gemini. A parser subprocess does not provide a full sandbox. Require trusted admins and authorized documents.
+- Docker binds both ports to loopback. The app runs as UID 10001 with a read-only root, writable temporary storage and dropped capabilities. PostgreSQL persists on a named volume. Docker administrators can inspect runtime secrets. The local bootstrap database role has elevated rights for extensions and schema creation. Before external exposure separate provisioning privileges, terminate TLS, protect docs and diagnostics, configure managed secrets, audit retention and backups, and disable logging of query strings upstream.
 
+## Verification and limits
 
-| Check | Observed result |
+| Check | Executed result |
 |---|---|
-| Pytest on Linux x64, Python 3.12.16 | All 39 previous tests and one new process-restart test passed, 40 total in 24.43 seconds. Two dependency deprecation warnings concerned AnyIO’s pytest plugin and Starlette TestClient. |
-| Full process shutdown and restart | Two separate Uvicorn PIDs used one temporary SQLite file. API results compared equal across shutdown for machines, 200 readings, 200 assessments, two evidence snapshots and reports, approved and rejected review details, and one inspection action. A rejected report refused an action. |
-| Retry after restart | Replaying the engine created zero additional readings or assessments. Reissuing the approved action UUID returned the existing action. Requesting the same snapshot report returned the existing recommendation. |
-| Gemini integration | Real backend validation and storage were exercised with a mocked SDK response and a simulated network failure. The no-key browser run used the real evidence-only route. Live Gemini success on Windows is user-reported from the prior installation. No live provider call was made during this release validation. |
-| Browser | Chromium exercised authentication, empty fleet, registration, six sensors, chart data, playback, actual engine 100 evidence, fallback generation, approval, lost-response retry, single saved action, history links, desktop/mobile layout, theme persistence, expiry and sign-out. No unexpected console errors. Two 401s and two 503s were expected negative cases. |
-| ML reproducibility | Retrained in a separate temporary project using the checksum-verified original FD001 training file. The generated evaluation JSON matched the packaged result byte for byte. |
-| Retrieval reproducibility | Ran the evaluation against the packaged encoder and index in a separate directory. The generated retrieval evaluation JSON matched the packaged result byte for byte. |
-| Local installation | The user previously verified all ten dashboard checks on Windows 3.12.10. The final overlay and final process-restart test were independently exercised on Linux only. |
+| SQLite only | 53 passed and 8 PostgreSQL cases skipped in 41.43 s. |
+| Combined Linux Python 3.12 suite | 61 passed in 51.68 s with PostgreSQL 16.2 and pgvector 0.8.1 enabled. All 54 prior tests retained. Two warnings concern pytest CallSpec2 and Starlette HTTPX TestClient. |
+| Additional coverage | Throttle expiry, redacted events and readiness, SQLite and PostgreSQL password resets and audit, JWT rotation, invalid input and legacy tokens, audit migration. |
+| Existing coverage | Three roles, historical assessment and health logic, knowledge ingestion, vector retrieval, evidence snapshots, mocked provider and fallback, decisions, history and migration. PostgreSQL integration cases supplement the SQLite suite. |
+| Chromium | scripts.browser_check and scripts.browser_management passed on temporary data. Expected negative requests included 401 and 503. Dashboard assets unchanged. |
+| Compose | Compose 2.32.4 config --quiet passed. Docker daemon unavailable. The Dockerfile build, Compose networking, volume lifecycle and hosted Actions remain unverified. |
+| Independent container check | Ran two Linux namespace containers from manually staged Docker Hub image filesystems with a private loopback network. Python 3.12 non-root app and PostgreSQL 16.12 with pgvector 0.8.1 passed readiness, dashboard HTTP, login, three historical cycles, retrieval and no-key fallback. Recreating the app against the running database preserved report ID 1 and replay inserted zero additional readings or assessments. This checks the runtimes separately from the Docker build. |
+| External checks | No Windows execution here, live Gemini call, cloud deployment, private production database access or model retraining. |
 
+CI runs Python 3.12.10 on Windows and Ubuntu with disposable SQLite, a separate Ubuntu PostgreSQL service using maintenance_test and a Compose smoke job using compose_test. The CI volume teardown is only for the temporary runner. Keep real secrets out of test environments.
 
-## Practical applications, limitations and future scope
+pip-audit found advisories on the earlier PyJWT and pypdf pins and the staged image's pip 25.0.1. Updated both runtime libraries and pinned the image installer to pip 26.3. Rescans reported no known vulnerabilities across 20 explicit requirements pins and 60 installed staged runtime packages. A separate 76-package resolution including training and browser tools reported Pillow 13.0.0 CVE-2026-137940 without a listed fix. Keep plotting tools isolated, avoid untrusted inputs and recheck before use. Pillow was absent from the staged app runtime. These are point-in-time Python scans. OS packages, JavaScript and future resolver changes require separate review.
 
-The application supports classroom demonstrations, interpretable model exercises and rehearsal of traceable maintenance decisions. It uses simulated historical monitoring. There is no physical sensor connection, live IoT stream, validated probability of failure, remaining-life prediction, calibrated aircraft limit or authorization to service equipment. The adjacent cycles within an engine are correlated. Held-out cycle metrics cannot establish performance on a fleet in service. A small authored retrieval set cannot measure general diagnostic quality.
+## Troubleshooting
 
-Future evaluation could test additional operating conditions and independent retrieval judgments, evaluate probability calibration, add field-specific engineering review and benchmark concurrent operation. Physical telemetry would require a separately validated ingestion, timing and units contract. Production deployment would also require authorization design, secret rotation, transport protection and operational monitoring.
+- 401 after upgrade or reset means sign in again. For 403 check the current role. For 429 wait for Retry-After.
+- For 503 check /api/health/storage, pgvector installation, index versions and the bundled artifacts and encoder. Only load trusted Joblib files. Never retrain solely to resolve a missing file.
+- For 413 reduce document size. For rejected PDFs use a text-bearing unencrypted file. For insufficient matches inspect equipment and sources. For evidence-only inspect fallback_reason and local provider configuration. Saved reports remain historical.
+- If Docker reports a port conflict stop the duplicate server or adjust APP_PORT. If an old volume rejects login, recover the original credentials. Never reset the volume as a troubleshooting step.
+- See TECHNICAL_DOCUMENTATION.md for evaluation, schema, API inventory and attribution. DEMO_GUIDE.md covers the presentation. Historical simulation and human decisions confer no real aircraft maintenance authorization.
+#
+- [PostgreSQL](https://www.postgresql.org/) and [pgvector](https://github.com/pgvector/pgvector) provide relational storage and cosine search. [pypdf](https://github.com/py-pdf/pypdf) extracts text. [Docker Official Python image](https://hub.docker.com/_/python) supplies the app base.
+- OWASP guidance on [logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html), [authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) and [uploads](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html).
 
-## Conclusion
+## Applications and next steps
 
-Engine 100 demonstrates a repeatable path from measured simulated sensor values to a saved inspection record. Held-out testing quantifies the risk classifier, explicit abstention bounds the retrieval workflow, and the independent restart test verifies that the resulting history remains accessible after process replacement.
-
-## References and attribution
-
-- NASA Ames PCoE turbofan simulation, original dataset and CC BY 4.0 adaptation details appear in the dataset section. [NASA dataset record](https://zenodo.org/records/15346912)
-- Sentence Transformers all-MiniLM-L6-v2 and its quantized ONNX export. Bundled upstream license, immutable revision and checksums are in encoder/. [Model card](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2)
-- Google Gen AI SDK and structured output documentation. [Structured output](https://ai.google.dev/gemini-api/docs/structured-output)
-- Chart.js 4.4.9 is distributed under MIT; the original license accompanies the local asset in frontend/vendor/. [Chart.js](https://www.chartjs.org/)
-- SQLAlchemy, FastAPI, scikit-learn and other installed libraries retain their upstream licenses. Exact direct versions are in requirements*.txt; installed package metadata carries distribution notices. [FastAPI security](https://fastapi.tiangolo.com/tutorial/security/oauth2-jwt/) · [scikit-learn documentation](https://scikit-learn.org/stable/)
-- The seniors’ repository informed requirements. This independent application uses original project code and educational documents. [Reference repository](https://github.com/Pawan-Chouksey/Industrial-Maintenance-and-Process-Optimization-System)
+Use this simulation for teaching, reproducible case review and comparing historical operating cycles. Real fleets would require independent validation, sensor quality monitoring, calibrated decisions, representative fault labels and controlled trials. Future work includes distributed throttling, protected external audit storage and container image scanning. The current workflow preserves the evidence and human decision behind each recorded action.

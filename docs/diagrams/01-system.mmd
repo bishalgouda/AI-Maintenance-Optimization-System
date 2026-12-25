@@ -1,10 +1,17 @@
-flowchart TB
-Engineer --> UI["Browser dashboard and local Chart.js"]
-UI --> API["FastAPI and engineer JWT"]
-Replay["FD001 historical import"] --> API
-API --> Store[(SQLite records)]
-API --> ML["Isolation Forest and Logistic Regression"]
-API --> RAG["MiniLM and local evidence index"]
-API --> Gen["Grounded report service"]
-Gen --> Gemini["Optional Gemini API"]
-Gen --> Store
+flowchart TD
+ A["Dashboard or replay client"] --> B["FastAPI · request ID and timing"]
+ B --> C["JWT and current database role"]
+ C --> D["Reading and assessment"]
+ C --> E["Documents and evidence"]
+ C --> F["Recommendation and review"]
+ D --> G["CPU models and health rules"]
+ E --> H["MiniLM encoder"]
+ F --> I["Optional Gemini · curated evidence only"]
+ D --> J["SQLAlchemy"]
+ E --> J
+ F --> J
+ C --> K["Admin changes and audit trail"]
+ K --> J
+ J --> L["SQLite and NumPy · local"]
+ J --> M["PostgreSQL and pgvector · persistent volume"]
+ B -.-> N["Filtered JSON events"]

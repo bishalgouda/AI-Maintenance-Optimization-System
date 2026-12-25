@@ -1,14 +1,15 @@
-flowchart TB
-Case["Persisted assessment and reading"] --> Q["Build equipment and deviation query"]
-Docs["Original educational knowledge documents"] --> Index["Validate, chunk and embed offline"]
-Index --> Rank["Filter candidates and rank by cosine"]
-Q --> Rank
-Rank --> Snap["Save thresholded evidence snapshot"]
-Snap --> Gate{"Evidence and provider available?"}
-Gate -->|Yes| SDK["Gemini selects supplied evidence and sensor IDs"]
-SDK --> Check{"Valid schema, citations and priority?"}
-Check -->|Yes| Render["Assemble grounded report"]
-Gate -->|No| Fall["Evidence-only report with reason"]
-Check -->|No| Fall
-Render --> Save["Persist report against snapshot"]
-Fall --> Save
+flowchart TD
+ A["Assessment and deviations"] --> B["FD001 query embedding"]
+ C["Bundled educational documents"] --> D["Cosine search and relevance checks"]
+ E["Admin PDF or text"] --> F["Validate and embed versioned passages"]
+ F --> D
+ B --> D
+ D --> G["Save snapshot with IDs and sources"]
+ G --> H{"Curated matches available?"}
+ H -->|Yes| I["Send curated subset and case to configured Gemini"]
+ I --> J{"Schema and citations valid?"}
+ J -->|Yes| K["Compose from validated selections"]
+ H -->|No| L["Evidence only or insufficient evidence"]
+ J -->|No or unavailable| L
+ K --> M["Save report for engineer review"]
+ L --> M
