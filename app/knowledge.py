@@ -82,6 +82,8 @@ class Encoder:
         self.tokenizer.enable_padding(pad_id=0,pad_token="[PAD]")
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
+        options.enable_cpu_mem_arena = False
+        options.enable_mem_pattern = False
         self.session = ort.InferenceSession(str(directory/"model_quint8_avx2.onnx"), options,
                                             providers=["CPUExecutionProvider"])
 

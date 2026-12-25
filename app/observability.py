@@ -61,7 +61,24 @@ async def observe(request, call_next):
     token = request_id.set(secrets.token_hex(16))
     try:
         try:
-            response = await call_next(request)
+            if getattr(request.app.state,"hosted",False) and request.method in {"PUT","POST","PATCH"}:
+                length=request.headers.get("content-length","0" if "transfer-encoding" not in request.headers else "")
+                limit=4194304 if request.url.path.startswith("/api/knowledge/documents/") else 65536
+                if not length.isdecimal() or len(length)>10 or int(length)>limit:
+                    response=JSONResponse({"detail":"Missing or excessive Content-Length"},status_code=413)
+                elif request.url.path.rstrip("/") in {"/api/auth/login","/api/auth/users"} or request.url.path.startswith("/api/knowledge/documents/"):
+                    if getattr(request.app.state,"busy",False):
+                        response=JSONResponse({"detail":"Please retry shortly"},status_code=429,headers={"Retry-After":"3"})
+                    else:
+                        request.app.state.busy=True
+                        try:
+                            response=await call_next(request)
+                        finally:
+                            request.app.state.busy=False
+                else:
+                    response=await call_next(request)
+            else:
+                response = await call_next(request)
         except Exception:
             response = JSONResponse({"detail":"Internal server error"}, status_code=500)
         route = getattr(request.scope.get("route"), "path", "unmatched")
@@ -69,6 +86,10 @@ async def observe(request, call_next):
         event("api.error" if response.status_code >= 400 else "api.request", started=started,
               route=route, method=method, status=response.status_code,
               actor_id=getattr(request.state,"actor_id",None))
+        if getattr(request.app.state,"hosted",False):
+            response.headers["Strict-Transport-Security"]="max-age=31536000"
+            response.headers["X-Frame-Options"]="DENY"
+            response.headers["Content-Security-Policy"]="frame-ancestors 'none'; object-src 'none'; base-uri 'self'"
         response.headers["X-Request-ID"] = request_id.get()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"

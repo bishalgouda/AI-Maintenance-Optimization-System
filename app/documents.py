@@ -106,7 +106,7 @@ def publish(db, engine, actor_id, code, title, kind, filename, data, mime):
         raise HTTPException(422, "Enter a title and an uppercase document code")
     code = "UPLOAD-"+code
     texts = [title+". "+chunk for page,chunk in chunks]
-    vectors = np.vstack([engine.encoder.encode(texts[i:i+16]) for i in range(0,len(texts),16)]).tolist()
+    vectors = np.vstack([engine.encoder.encode(texts[i:i+2]) for i in range(0,len(texts),2)]).tolist()
     if db.get_bind().dialect.name == "sqlite":
         db.execute(text("BEGIN IMMEDIATE"))
     else:

@@ -1,3 +1,4 @@
+import os
 import logging
 import secrets
 from contextlib import asynccontextmanager
@@ -20,6 +21,8 @@ from .database import open_database, session, initialize_schema
 
 
 def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROOT):
+    production = settings.hosted if settings else bool(os.getenv("APP_ENV")=="production" or
+        os.getenv("RENDER")=="true" or os.getenv("DATABASE_URL"))
     @asynccontextmanager
     async def lifespan(app):
         # Default access and SDK logs can contain raw URLs, credentials or document queries.
@@ -28,11 +31,15 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
         app.state.login_limiter = LoginLimiter()
         config = settings or Settings.load()
         config.validate()
+        if config.hosted:
+            from .hosted import check_cpu, provision
+            check_cpu()
         engine = open_database(config.database_target)
         try:
             initialize_schema(engine)
-            with Session(engine) as db:
-                auth.seed(db, config)
+            if not config.hosted:
+                with Session(engine) as db:
+                    auth.seed(db, config)
             app.state.engine = engine
             app.state.config = config
             app.state.secret = config.secret
@@ -51,11 +58,22 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
             except Exception as error:
                 logging.getLogger(__name__).warning("Evidence assets unavailable (%s)", type(error).__name__)
                 app.state.retriever = None
+            if config.hosted:
+                if app.state.bundle is None or app.state.retriever is None:
+                    raise RuntimeError("Check release assets and vector extension")
+                provision(engine,app.state.bundle,config)
+        except Exception:
+            engine.dispose()
+            if config.hosted:
+                raise RuntimeError("Hosted initialization failed. Check database TLS, vector, artifacts and bootstrap settings.") from None
+            raise
+        try:
             yield
         finally:
             engine.dispose()
 
-    app = FastAPI(title="FD001 Maintenance", version="0.11.0", lifespan=lifespan)
+    app = FastAPI(title="FD001 Maintenance", version="0.12.0", lifespan=lifespan, openapi_url=None if production else "/openapi.json")
+    app.state.hosted = production
     app.middleware("http")(observe)
     app.mount("/assets", StaticFiles(directory=ROOT / "frontend"), name="assets")
 
@@ -106,6 +124,8 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
                     ready = ready and size == entry.info["chunks"]
         except SQLAlchemyError:
             raise HTTPException(503, "Database or retrieval schema unavailable") from None
+        if production:
+            return JSONResponse(status_code=200 if ready else 503,content={"retrieval_ready":bool(ready)})
         return JSONResponse(status_code=200 if ready else 503, content=dict(
             backend=backend, schema_revision=revision, retrieval_ready=bool(ready),
             retrieval_backend="pgvector" if backend=="postgresql" else "numpy", vector_version=vector))
