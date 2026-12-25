@@ -1,3 +1,17 @@
+## Live Deployment
+
+- [Live Application](https://ai-maintenance-optimization-system.onrender.com)
+- Backend and frontend hosting: Render
+- Cloud database: Neon PostgreSQL with pgvector
+- AI integration: Google Gemini
+- Deployment: Docker
+- CI/CD validation: GitHub Actions
+
+The application demonstrates predictive maintenance
+using historical NASA C-MAPSS FD001 sensor data.
+It is an educational simulation and is not intended
+for autonomous industrial maintenance decisions.
+
 # AI Maintenance & Optimization System
 
 **Hosted deployment** — Follow the [Phase 12 Windows, Render and Neon guide](Phase_12_Completion.md) for a fresh hosted database and deployment checks. The local setup below remains separate.
