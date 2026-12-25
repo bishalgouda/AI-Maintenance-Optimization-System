@@ -42,6 +42,9 @@ try:
   expect(page.locator('.cycle')).to_contain_text('200')
   print('Overview data loaded',flush=True)
   page.screenshot(path=str(root/'screenshots/overview.png'),full_page=True)
+  page.locator('[data-triage]').first.click()
+  expect(page.get_by_text('Assessment context',exact=True)).to_be_visible()
+  expect(page.locator('#content')).to_contain_text('Cycle 200')
   nav('Monitoring');expect(page.locator('.sensor')).to_have_count(6)
   page.locator('#sensor').select_option('sensor_11')
   assert page.evaluate("Chart.getChart('sensorchart').data.datasets[0].data.length")==200
@@ -55,6 +58,8 @@ try:
   page.locator('#slider').fill('199');page.locator('#slider').dispatch_event('change')
   nav('Analytics');assert page.evaluate("Chart.getChart('riskchart').data.datasets.length")==4
   expect(page.get_by_text('Ranked sensor deviations')).to_be_visible()
+  expect(page.get_by_label('Heuristic health score')).to_be_visible()
+  expect(page.get_by_text('Recent change · cycles 191–200')).to_be_visible()
   page.screenshot(path=str(root/'screenshots/analytics.png'),full_page=True)
   nav('AI assistant');btn('Retrieve evidence').click();btn('Generate recommendation').click()
   expect(page.get_by_text('Evidence-only fallback',exact=True)).to_be_visible()

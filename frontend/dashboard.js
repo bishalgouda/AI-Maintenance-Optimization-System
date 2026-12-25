@@ -7,7 +7,7 @@ const channels = {
  sensor_4:["LPT outlet temperature","°R"],sensor_7:["HPC outlet total pressure","psia"],
  sensor_11:["HPC outlet static pressure","psia"],sensor_15:["Bypass ratio","ratio"]
 };
-const pages = {machines:["▦","Machines","Machine directory"],users:["☷","Users","User management"],overview:["▦","Overview","Operations overview"],monitor:["∿","Monitoring","Machine monitoring"],
+const pages = {knowledge:["◫","Knowledge","Knowledge base"],machines:["▦","Machines","Machine directory"],users:["☷","Users","User management"],overview:["▦","Overview","Operations overview"],monitor:["∿","Monitoring","Machine monitoring"],
  analytics:["⌁","Analytics","Predictive analytics"],assistant:["✧","AI assistant","Maintenance assistant"],
  reviews:["▤","Reviews","Engineer reviews"],history:["◷","History","Maintenance history"]};
 const state = {page:"overview",fleet:[],machine:null,index:0,sensor:"sensor_4",charts:[],timer:null,speed:1,
@@ -25,11 +25,11 @@ function table(headers,rows){return rows.length?`<div class="scroll"><table><the
 function message(text){$("message").textContent=text;}
 function stop(){clearInterval(state.timer);state.timer=null;}
 function clearCharts(){state.charts.forEach(c=>c.destroy());state.charts=[];}
-function signout(msg=""){stop();clearCharts();state.revision++;token=null;sessionStorage.removeItem("fd_token");state.identity=null;state.directory=[];state.users=[];state.filters={};state.page="overview";state.fleet=[];state.machine=null;state.snapshots=[];$("content").replaceChildren();$("workspace").hidden=true;$("login").hidden=false;$("password").value="";$("loginmsg").textContent=msg;if($("registration").open)$("registration").close();}
+function signout(msg=""){stop();clearCharts();state.revision++;token=null;sessionStorage.removeItem("fd_token");state.identity=null;state.documents=[];state.searchResult=null;state.directory=[];state.users=[];state.filters={};state.page="overview";state.fleet=[];state.machine=null;state.snapshots=[];$("content").replaceChildren();$("workspace").hidden=true;$("login").hidden=false;$("password").value="";$("loginmsg").textContent=msg;if($("registration").open)$("registration").close();}
 async function api(path,method="GET",body){
  const active=token;
  let res;
- try{res=await fetch("/api"+path,{method,cache:"no-store",headers:{"Content-Type":"application/json",...(active?{Authorization:"Bearer "+active}:{})},body:body===undefined?undefined:JSON.stringify(body)});}
+ try{res=await fetch("/api"+path,{method,cache:"no-store",headers:{"Content-Type":body instanceof File?(body.name.toLowerCase().endsWith(".txt")?"text/plain":"application/pdf"):"application/json",...(active?{Authorization:"Bearer "+active}:{})},body:body instanceof File?body:body===undefined?undefined:JSON.stringify(body)});}
  catch{throw Error("Cannot reach the backend. Check the server and retry.");}
  if(res.status===401 && path!=="/auth/login" && active===token){signout("Session expired. Please sign in again.");throw Error("Session expired.");}
  let data;try{data=await res.json();}catch{throw Error("Unexpected backend response ("+res.status+").");}
@@ -63,7 +63,7 @@ async function task(work,loading="Loading…"){
  if(state.busy)return;
  state.busy=true;stop();$("workspace").inert=true;
  message(loading);
- try{await work();message("");}catch(e){message(e.message);if($("registration").open)$("regmsg").textContent=e.message;else if(token && !state.fleet.length)$("content").innerHTML=empty("Data unavailable. Use Refresh to retry.");}
+ try{await work();message("");}catch(e){message(e.message);if($("registration").open)$("regmsg").textContent=e.message;else if(token && !state.fleet.length && !["knowledge","users"].includes(state.page))$("content").innerHTML=empty("Data unavailable. Use Refresh to retry.");}
  finally{state.busy=false;$("workspace").inert=false;}
 }
 function theme(light){
@@ -135,7 +135,7 @@ function drawCharts(){
  if($("riskchart"))draw("riskchart",[["30-cycle risk",as.map(v=>({x:v.cycle,y:v.failure_score})),"--blue"],["Anomaly",as.map(v=>({x:v.cycle,y:v.details.anomaly_score})),"--amber"],["Risk cutoff",as.map(v=>({x:v.cycle,y:v.details.failure_threshold})),"--blue",true],["Anomaly cutoff",as.map(v=>({x:v.cycle,y:v.details.anomaly_threshold})),"--amber",true]],"Model score");
 }
 function assessmentPanel(){
- const a=assessment(),latest=machine().assessments.at(-1);return panel("Cycle assessment",a?`<div class="row">${flags(a)}</div><div class="item"><b>Isolation Forest</b>${fmt(a.details.anomaly_score)} <small> / cutoff ${fmt(a.details.anomaly_threshold)}</small></div><div class="item"><b>30-cycle failure risk</b>${fmt(a.failure_score,5)} <small> / cutoff ${fmt(a.details.failure_threshold)}</small></div><p>Uncalibrated logistic regression score.</p>`:empty("No saved assessment for this reading.")+(latest?'<div class="item"><small>Latest available · Cycle '+latest.cycle+'</small><div>'+flags(latest)+'</div></div>':""));
+ const a=assessment(),latest=machine().assessments.at(-1);return panel("Cycle assessment",a?healthCard(a)+`<div class="row">${flags(a)}</div><div class="item"><b>Isolation Forest</b>${fmt(a.details.anomaly_score)} <small> / cutoff ${fmt(a.details.anomaly_threshold)}</small></div><div class="item"><b>30-cycle failure risk</b>${fmt(a.failure_score,5)} <small> / cutoff ${fmt(a.details.failure_threshold)}</small></div><p>Uncalibrated logistic regression score.</p>`:empty("No saved assessment for this reading.")+(latest?'<div class="item"><small>Latest available · Cycle '+latest.cycle+'</small><div>'+flags(latest)+'</div></div>':""));
 }
 function deviations(a){return a?table(["Sensor","Value","Baseline","Difference","Direction","z-score"],a.details.sensors.map(s=>[esc(s.name)+" · "+esc(s.feature),fmt(s.actual)+" "+esc(s.unit),fmt(s.baseline),fmt(s.difference),esc(s.direction),fmt(s.z_score)])):empty("No saved deviations.");}
 function activity(records){return records.length?records.map(t=>`<div class="item"><b>${esc(t.kind)} · #${t.id}</b><p>${esc(t.action)}</p><small>${esc(t.recorded_at)} · Engineer #${t.technician_id}</small></div>`).join(""):empty("No educational actions recorded.");}
@@ -143,17 +143,17 @@ function overview(){
  const fleet=state.fleet,latest=fleet.map(m=>m.assessments.at(-1)).filter(Boolean),attention=latest.filter(a=>a.anomaly||a.details.elevated_risk).length;
  const cards=[["Registered machines",fleet.length,"FD001 workspace"],["Requiring attention",attention,latest.length+(latest.length===1?" machine assessed":" machines assessed")],["Pending reviews",fleet.flatMap(m=>m.recs).filter(r=>r.status==="pending").length,"Across registered machines"],["Operating cycle",reading()?.cycle??"—",machine().code]];
  if(!canMaintain())cards.splice(2,1);
- return `<div class="cards">${cards.map(([l,v,s],i)=>`<article class="card"><h3>${l}</h3><strong class="${i===1&&v?"warn":i===3?"good":""}">${esc(v)}</strong><small>${esc(s)}</small></article>`).join("")}</div>`+replayPanel()+`<div class="pair">${chartPanel()}${assessmentPanel()}</div>`+(canMaintain()?panel("Recent maintenance activity",activity(fleet.flatMap(m=>m.actions).sort((a,b)=>b.id-a.id).slice(0,3))):"");
+ return `<div class="cards">${cards.map(([l,v,s],i)=>`<article class="card"><h3>${l}</h3><strong class="${i===1&&v?"warn":i===3?"good":""}">${esc(v)}</strong><small>${esc(s)}</small></article>`).join("")}</div>`+replayPanel()+`<div class="pair">${chartPanel()}${assessmentPanel()}</div>`+reviewQueue()+(canMaintain()?panel("Recent maintenance activity",activity(fleet.flatMap(m=>m.actions).sort((a,b)=>b.id-a.id).slice(0,3))):"");
 }
 function monitor(){return replayPanel()+chartPanel()+sensorPanel()+panel("Reading history",table(["Cycle","Reading","Observed at",...Object.keys(channels)],machine().readings.slice().reverse().map(r=>[link("cycle",r.cycle,r.cycle),"#"+r.id,esc(r.observed_at),...Object.keys(channels).map(k=>fmt(r.sensors[k]))])));}
-function analytics(){return replayPanel()+`<div class="pair">${chartPanel(true)}${assessmentPanel()}</div>`+panel("Ranked sensor deviations",deviations(assessment())+empty("Standardized differences from the early-life baseline describe observations; the underlying cause is unknown."))+panel("Assessment history",table(["Cycle","Assessment","Reading","Anomaly score","30-cycle risk","Classification"],machine().assessments.slice().reverse().map(a=>[link(canMaintain()?"case":"cycle",a.cycle,a.cycle),"#"+a.id,"#"+a.reading_id,fmt(a.details.anomaly_score),fmt(a.failure_score),flags(a)])));}
+function analytics(){return replayPanel()+`<div class="pair">${chartPanel(true)}${assessmentPanel()}</div>`+trendReport(assessment())+panel("Ranked sensor deviations",deviations(assessment())+empty("Standardized differences from the early-life baseline describe observations; the underlying cause is unknown."))+panel("Assessment history",table(["Cycle","Assessment","Reading","Health","Priority","Anomaly score","30-cycle risk","Classification"],machine().assessments.slice().reverse().map(a=>[link(canMaintain()?"case":"cycle",a.cycle,a.cycle),"#"+a.id,"#"+a.reading_id,fmt(a.health?.score),esc(a.health?.priority),fmt(a.details.anomaly_score),fmt(a.failure_score),flags(a)])));}
 function sources(e){return (e.sources||[]).map(s=>/^https:\/\//i.test(s.url)?`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>`:esc(s.title)).join(" · ");}
-function evidenceList(list){return list.length?list.map(e=>`<div class="item"><div class="row spread"><b>${esc(e.title)}</b><small>Cosine ${fmt(e.similarity)}</small></div><small>${esc(e.evidence_id)} · ${esc(e.equipment_family)} · rev ${esc(e.revision)}</small><p>${esc(e.excerpt)}</p><small>${sources(e)}</small></div>`).join(""):empty("Insufficient evidence. No qualifying passage was saved.");}
+function evidenceList(list){return list.length?list.map(e=>`<div class="item"><div class="row spread"><b>${esc(e.title)} ${e.uploaded?badge("Untrusted upload","warn"):""}</b><small>Cosine ${fmt(e.similarity)}</small></div><small>${esc(e.evidence_id)} · ${esc(e.equipment_family)} · rev ${esc(e.revision)}</small><p>${esc(e.excerpt)}</p><small>${sources(e)}</small></div>`).join(""):empty("Insufficient evidence. No qualifying passage was saved.");}
 function reportCard(rec){
  const r=rec.report;
  return panel("Saved recommendation #"+rec.id,`<div class="row">${badge(rec.mode==="gemini"?"Gemini-generated":"Evidence-only fallback",rec.mode==="gemini"?"good":"warn")}${badge(rec.status,rec.status==="approved"?"good":rec.status==="rejected"?"bad":"warn")}${badge(r.priority+" priority")}</div><div class="item"><b>${esc(r.condition_summary)}</b><p>${esc(r.ml_explanation)}</p></div>
  ${r.fallback_reason?empty("Fallback reason · "+r.fallback_reason):""}
- <h3>Significant deviations</h3>${r.significant_deviations.map(s=>`<p>${esc(s.name)} · ${fmt(s.actual)} ${esc(s.unit)}, ${esc(s.direction)} baseline by ${fmt(s.absolute_difference)}.</p>`).join("")}
+ <small>ML model ${esc(r.case?.ml_version)} · Review ${esc(rec.status)} · ${esc(rec.reviewed_at||"Awaiting review")}</small><h3>Significant deviations</h3>${r.significant_deviations.map(s=>`<p>${esc(s.name)} · ${fmt(s.actual)} ${esc(s.unit)}, ${esc(s.direction)} baseline by ${fmt(s.absolute_difference)}.</p>`).join("")}
  <div class="item"><b>Suggested review steps</b>${r.inspection_actions.length?r.inspection_actions.map(v=>`<p>${esc(v.educational_review_step)} <small>[${esc(v.evidence_id)}]</small></p>`).join(""):empty("No generated actions. Review the saved observations and sources.")}</div>
  <p>${esc(r.uncertainty)}</p><p class="notice">Human review required · Educational FD001 simulation only.</p>
  <details><summary>Sources and generation details</summary>${evidenceList(r.evidence)}<p>Requested model · ${esc(rec.requested_model)}<br>Provider version · ${esc(rec.provider_version||"Unavailable")}<br>Prompt · ${esc(rec.prompt_version)}<br>Saved · ${esc(rec.created_at)}<br>Snapshot #${rec.snapshot_id} · Assessment #${rec.assessment_id}</p></details>
@@ -164,7 +164,7 @@ function assistant(){
  const snap=state.snapshots.find(s=>s.snapshot_id===state.snapshotId),rec=snap&&machine().recs.find(v=>v.snapshot_id===snap.snapshot_id);
  const options=state.snapshots.map(s=>option(s.snapshot_id,"Snapshot #"+s.snapshot_id+" · "+s.status,s===snap)).join("");
  return panel("Assessment context",`<p>${esc(machine().code)} · Cycle ${r.cycle} · Reading #${r.id} · Assessment #${a.id}</p><div class="row">${flags(a)} ${link("navanalytics","Change cycle in Analytics",0)}</div>`)+panel("Maintenance evidence",`<div class="row"><button class="primary" data-act="evidence">Retrieve evidence</button>${options?`<select id="snapshot" aria-label="Saved snapshot">${options}</select>`:""}</div>
- ${snap?`<div class="item"><small>Snapshot #${snap.snapshot_id} · ${esc(snap.created_at)}</small></div>${evidenceList(snap.evidence)}${rec?"":'<button class="primary" data-act="recommend">Generate recommendation</button>'}`:empty("Retrieve evidence for this assessment to see applicable sources.")}`)+(rec?reportCard(rec):"");
+ ${snap?`<div class="item"><small>Snapshot #${snap.snapshot_id} · ${esc(snap.created_at)}</small></div>${reviewPlan(snap)}${evidenceList(snap.evidence)}${rec?"":'<button class="primary" data-act="recommend">Generate recommendation</button>'}`:empty("Retrieve evidence for this assessment to see applicable sources.")}`)+(rec?reportCard(rec):"");
 }
 let focusReview=null;
 function reviewPage(){
@@ -187,6 +187,7 @@ function render(){
  if(!token)return;clearCharts();$("title").textContent=pages[state.page][2];
  $("context").textContent=machine()?machine().name+" · "+machine().family:"FD001 engineering workspace";
  document.querySelectorAll("nav button").forEach(b=>{b.classList.toggle("active",b.dataset.page===state.page);if(b.dataset.page===state.page)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+ if(state.page==="knowledge"){knowledgePage();return;}
  if(state.page==="machines" || state.page==="users"){renderManagement();return;}
  const outputs={overview,monitor,analytics,assistant,reviews:reviewPage,history:historyPage};
  $("content").innerHTML=machine()?outputs[state.page]():panel("No machines registered",empty("Register your first FD001 machine to begin. For the historical demonstration, import engine 100 with the supplied replay script."));
@@ -225,7 +226,7 @@ $("content").onclick=e=>{
  },act==="recommend"?"Generating recommendation from the saved evidence…":act==="evidence"?"Retrieving evidence…":"Loading…");
 };
 $("content").onsubmit=e=>{
- if(e.target.dataset.management)return;
+ if(e.target.dataset.management||["knowledgeSearch","publishReference"].includes(e.target.id))return;
  e.preventDefault();const form=e.target,id=+form.dataset.id;
  const submit=e.submitter;
  if(state.busy)return;submit.disabled=true;

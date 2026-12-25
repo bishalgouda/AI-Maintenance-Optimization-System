@@ -8,6 +8,7 @@ function allowedPage(key) {
  return canMaintain() || ["overview","monitor","analytics","machines"].includes(key);
 }
 async function loadManagement() {
+ if(state.page==="knowledge")state.documents=await api("/knowledge/documents");
  if (state.page === "users") state.users = await api("/auth/users");
  if (state.page === "machines") {
   const query = new URLSearchParams(state.filters || {});

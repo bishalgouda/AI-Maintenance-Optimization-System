@@ -6,14 +6,23 @@ from sqlalchemy.orm import Session
 from .auth import current_user, engineer
 from .database import session
 from .inference import score
+from .health_analysis import health, trends
 from .machines import lookup
 from .models import Assessment, Reading
 
 router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
 
 
-def serialize(row):
-    return dict(id=row.id, reading_id=row.reading_id, model_version=row.model_version,
+def reading_result(db, row):
+    reading = db.get(Reading, row.reading_id)
+    stmt = select(Assessment, Reading.cycle).join(Reading).where(
+        Reading.machine_id == reading.machine_id, Reading.cycle <= reading.cycle
+    ).order_by(Reading.cycle.desc()).limit(10)
+    return serialize(row, trends(list(reversed(db.execute(stmt).all()))))
+
+
+def serialize(row, trend):
+    return dict(health=health(row, trend), trend=trend, id=row.id, reading_id=row.reading_id, model_version=row.model_version,
                 anomaly=row.anomaly, failure_score=row.failure_score, details=row.deviations)
 
 
@@ -29,7 +38,7 @@ def generate(reading_id: int, request: Request, response: Response, db: Session 
     existing = find(db,reading_id)
     if existing:
         response.status_code = 200
-        return serialize(existing)
+        return reading_result(db, existing)
     if request.app.state.bundle is None:
         raise HTTPException(503,"FD001 model unavailable. Check artifacts and restart.")
     try:
@@ -42,7 +51,7 @@ def generate(reading_id: int, request: Request, response: Response, db: Session 
     db.commit()
     if new_id is None:
         response.status_code = 200
-    return serialize(find(db,reading_id))
+    return reading_result(db, find(db,reading_id))
 
 
 @router.get("/readings/{reading_id}/assessment")
@@ -50,7 +59,7 @@ def get_assessment(reading_id: int, db: Session = Depends(session)):
     row = find(db,reading_id)
     if row is None:
         raise HTTPException(404,"Reading has no assessment")
-    return serialize(row)
+    return reading_result(db, row)
 
 
 @router.get("/machines/{machine_id}/assessments")
@@ -59,4 +68,11 @@ def history(machine_id: int, after_cycle: int = Query(0,ge=0), limit: int = Quer
     lookup(db,machine_id)
     statement = select(Assessment,Reading.cycle).join(Reading).where(
         Reading.machine_id == machine_id, Reading.cycle > after_cycle).order_by(Reading.cycle).limit(limit)
-    return [dict(cycle=cycle, **serialize(row)) for row,cycle in db.execute(statement)]
+    preceding = select(Assessment, Reading.cycle).join(Reading).where(
+        Reading.machine_id == machine_id, Reading.cycle <= after_cycle).order_by(Reading.cycle.desc()).limit(9)
+    window = list(reversed(db.execute(preceding).all())) if after_cycle else []
+    results = []
+    for row, cycle in db.execute(statement):
+        window = window[-9:] + [(row, cycle)]
+        results.append(dict(cycle=cycle, **serialize(row,trends(window))))
+    return results
