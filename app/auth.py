@@ -1,9 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
 import jwt
+import hmac
+from .security import session_tag
+from .observability import record, history
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import Query, APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from .database import conflict_insert, lock_management
@@ -37,6 +40,8 @@ def unauthorized():
 
 @router.post("/login", response_model=Token)
 def login(body: Login, request: Request, db: Session = Depends(session)):
+    limiter = request.app.state.login_limiter
+    reservation = limiter.reserve(request.client.host if request.client else "local", body.username)
     user = db.scalar(select(User).where(User.username == body.username))
     digest = user.password_hash if user else request.app.state.dummy_hash
     try:
@@ -45,15 +50,17 @@ def login(body: Login, request: Request, db: Session = Depends(session)):
         raise unauthorized()
     if user is None or not user.active or user.role not in ROLES:
         raise unauthorized()
+    limiter.success(reservation)
+    request.state.actor_id = user.id
     now = datetime.now(timezone.utc)
-    claims = {"sub": str(user.id), "iss": ISSUER, "iat": now,
+    claims = {"session":session_tag(request.app.state.secret,user), "sub": str(user.id), "iss": ISSUER, "iat": now,
               "exp": now + timedelta(minutes=30)}
     return Token(access_token=jwt.encode(claims, request.app.state.secret, algorithm="HS256"))
 
 
 def current_user(request: Request, credentials: HTTPAuthorizationCredentials = Depends(bearer),
                  db: Session = Depends(session)):
-    if not credentials:
+    if not credentials or len(credentials.credentials)>4096:
         raise unauthorized()
     try:
         claims = jwt.decode(credentials.credentials, request.app.state.secret,
@@ -64,7 +71,12 @@ def current_user(request: Request, credentials: HTTPAuthorizationCredentials = D
         raise unauthorized()
     if user is None or not user.active or user.role not in ROLES:
         raise unauthorized()
+    tag = claims.get("session")
+    if not isinstance(tag,str) or not tag.isascii() or not hmac.compare_digest(tag, session_tag(request.app.state.secret,user)):
+        raise unauthorized()
+    request.state.actor_id = user.id
     return user
+
 
 def engineer(user: User = Depends(current_user)):
     """Maintenance actions require engineer or administrator privileges."""
@@ -79,11 +91,14 @@ def admin(user: User = Depends(current_user)):
     return user
 
 
-def create_user(db: Session, body: UserCreate):
+def create_user(db: Session, body: UserCreate, actor_id=None):
     user = User(username=body.username, role=body.role,
                 password_hash=hasher.hash(body.password))
     db.add(user)
     try:
+        db.flush()
+        if actor_id is not None or body.role == "admin":
+            record(db, actor_id, "user.create."+body.role, user.id)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -99,8 +114,8 @@ def me(user: User = Depends(current_user)):
 
 @router.post("/users", response_model=UserOut, status_code=201,
              dependencies=[Depends(admin)])
-def register_user(body: UserCreate, db: Session = Depends(session)):
-    return create_user(db, body)
+def register_user(body: UserCreate, db: Session = Depends(session), actor: User = Depends(admin)):
+    return create_user(db, body, actor.id)
 
 
 @router.get("/users", response_model=list[ManagedUser], dependencies=[Depends(admin)])
@@ -125,5 +140,12 @@ def update_user(user_id: int, body: UserUpdate, actor: User = Depends(admin),
         raise HTTPException(409, "Another administrator must change your access")
     for field, value in changes.items():
         setattr(user, field, value)
+    record(db, actor.id, f"user.access.{user.role}.{'enabled' if user.active else 'disabled'}", user.id)
     db.commit()
     return user
+
+
+@router.get("/audit", dependencies=[Depends(admin)])
+def audit_history(before: int | None = Query(None, ge=1), limit: int = Query(50, ge=1, le=200),
+                  db: Session = Depends(session)):
+    return history(db, before, limit)

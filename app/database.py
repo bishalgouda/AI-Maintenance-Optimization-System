@@ -9,7 +9,7 @@ def open_database(path):
                              connect_args={"connect_timeout": 5})
     path.parent.mkdir(parents=True, exist_ok=True)
     engine = create_engine(URL.create("sqlite", database=str(path.resolve())),
-                           connect_args={"check_same_thread": False, "timeout": 10})
+                           hide_parameters=True, connect_args={"check_same_thread": False, "timeout": 10})
 
     @event.listens_for(engine, "connect")
     def enable_foreign_keys(connection, _):

@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, func, inspect, select, text
 from app.config import Settings
 from app.database import initialize_schema, open_database
 from app.models import Base
+from app.observability import audit
 from app.documents import documents, store_vectors
 
 
@@ -36,6 +37,8 @@ def migrate(source_path, target):
             if src.exec_driver_sql("PRAGMA foreign_key_check").first():
                 raise ValueError("Source contains broken relationships")
             schema = inspect(src)
+            if schema.has_table(audit.name):
+                tables.append(audit)
             if schema.has_table(documents.name):
                 tables.append(documents)
             if set(schema.get_table_names()) != {t.name for t in tables}:
@@ -45,6 +48,10 @@ def migrate(source_path, target):
                     raise ValueError(f"Unexpected source columns in {table.name}; upgrade a backup first")
             initialize_schema(target)
             with target.begin() as dst:
+                if audit in tables:
+                    audit.create(dst, checkfirst=True)
+                elif inspect(dst).has_table(audit.name) and dst.scalar(select(func.count()).select_from(audit)):
+                    raise ValueError("Destination contains audit history")
                 if documents in tables:
                     documents.create(dst, checkfirst=True)
                 elif inspect(dst).has_table(documents.name) and dst.scalar(select(func.count()).select_from(documents)):

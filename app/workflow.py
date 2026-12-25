@@ -5,7 +5,8 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
+from .schemas import Payload
 from sqlalchemy import select,update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -21,7 +22,7 @@ router=APIRouter(prefix="/api",dependencies=[Depends(engineer)])
 generation_lock=Lock()  # Single-process demo; DB constraint also covers other workers.
 
 
-class Input(BaseModel):
+class Input(Payload):
     model_config=ConfigDict(extra="forbid",str_strip_whitespace=True)
 
 

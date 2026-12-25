@@ -1,10 +1,17 @@
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
+from pydantic import field_validator, AwareDatetime, BaseModel, ConfigDict, Field, FiniteFloat, StringConstraints
 
 
 class Payload(BaseModel):
     model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def reject_null_bytes(cls, value):
+        if isinstance(value, str) and "\x00" in value:
+            raise ValueError("Invalid control character")
+        return value
 
 
 class Login(Payload):
@@ -19,6 +26,14 @@ class UserCreate(Payload):
     username: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^[A-Za-z0-9_.-]{1,64}$")]
     password: str = Field(min_length=16, max_length=256, repr=False)
     role: Role
+
+
+    @field_validator("password")
+    @classmethod
+    def valid_password(cls, value):
+        if not value.strip() or not value.isprintable():
+            raise ValueError("Choose a printable password")
+        return value
 
 
 class UserOut(Payload):

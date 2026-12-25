@@ -2,6 +2,8 @@
 The server renders persisted facts and excerpts; model-supplied prose is rejected.
 """
 import json
+from time import perf_counter
+from .observability import event
 from typing import Literal
 
 import httpx
@@ -83,9 +85,11 @@ def compose(config,machine,reading,assessment,snapshot):
         eligible=[]
     # Uploaded material remains a local citation, never executable advice or provider input.
     trusted = [entry for entry in eligible if not entry.get("uploaded")]
+    started = perf_counter()
     choice,version,reason = generate(config,case,trusted)
     if eligible and not trusted:
         reason = "uploaded_references_only"
+    event("gemini.request",started=started,status=reason or "ok",count=len(trusted))
     evidence={e["evidence_id"]:e for e in eligible}
     citations = choice.evidence_ids if choice else list(evidence)
     sensors = {s["feature"]:s for s in case["observations"]}

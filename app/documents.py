@@ -1,5 +1,6 @@
 """Append-only uploaded revisions. Files are processed as data and never served."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,6 +14,8 @@ from sqlalchemy import Boolean, Column, Integer, JSON, MetaData, String, Table, 
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from time import perf_counter
+from .observability import record, event
 from .auth import admin, engineer
 from .database import session
 from .knowledge import FLOOR, REV, canonical, digest
@@ -64,7 +67,9 @@ def extract(data, filename, mime):
     try:
         if suffix == ".pdf" and mime == "application/pdf" and data.startswith(b"%PDF-"):
             result = subprocess.run([sys.executable, "-m", "app.pdf_extract"], input=data,
-                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=True)
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15, check=True,
+                                    env={k:v for k,v in os.environ.items() if k.upper() in
+                                         {"PATH","SYSTEMROOT","WINDIR","TMPDIR","TMP","TEMP","LANG","LD_LIBRARY_PATH"}})
             pages = json.loads(result.stdout)
         elif suffix == ".txt" and mime == "text/plain" and not data.startswith(b"%PDF-"):
             pages = [data.decode("utf-8-sig")]
@@ -128,6 +133,7 @@ def publish(db, engine, actor_id, code, title, kind, filename, data, mime):
     db.execute(documents.insert().values(code=code,revision=revision,active=True,info=info,
                                          passages=passages,vectors=vectors))
     store_vectors(db.connection(),info,passages,vectors)
+    record(db, actor_id, "document.publish", version)
     db.commit()
     return info
 
@@ -137,8 +143,13 @@ async def upload(code: str, request: Request, title: str = Query(min_length=1,ma
                  filename: str = Query(min_length=1,max_length=160),
                  kind: Literal["manual","sop","troubleshooting"]="manual",
                  actor=Depends(admin), db: Session=Depends(session)):
+    if not re.fullmatch(r"[A-Z0-9_-]{1,48}",code) or not title.strip() or not title.isprintable():
+        raise HTTPException(422, "Invalid document code or title")
     if "/" in filename or "\\" in filename or not filename.isprintable():
         raise HTTPException(422,"Invalid filename")
+    size = request.headers.get("content-length")
+    if size and (not size.isdecimal() or len(size)>10 or int(size)>MAX_BYTES):
+        raise HTTPException(413, "Invalid or excessive upload length")
     data = bytearray()
     async for part in request.stream():
         if len(data)+len(part)>MAX_BYTES:
@@ -160,18 +171,21 @@ def listing(db: Session=Depends(session)):
 
 
 @router.delete("/documents/{code}/{revision}", dependencies=[Depends(admin)])
-def archive(code: str, revision: int, db: Session=Depends(session)):
+def archive(code: str, revision: int, db: Session=Depends(session), actor=Depends(admin)):
     if not exists(db):
         raise HTTPException(404,"Document not found")
     result = db.execute(documents.update().where(documents.c.code==code,
                         documents.c.revision==revision).values(active=False))
     if not result.rowcount:
         raise HTTPException(404,"Revision not found")
+    info = db.scalar(select(documents.c.info).where(documents.c.code==code, documents.c.revision==revision))
+    record(db, actor.id, "document.archive", info["version"])
     db.commit()
     return {"archived":True}
 
 
 def search(db, engine, entries, query, family="FD001", k=3, sensors=None, flags=None):
+    started = perf_counter()
     try:
         hits = engine.search(query,family,k,sensors,flags,db=db)
         if entries and family=="FD001":
@@ -192,8 +206,11 @@ def search(db, engine, entries, query, family="FD001", k=3, sensors=None, flags=
                 best = min(ranked,key=lambda pair:(-pair[1],row.passages[pair[0]]["evidence_id"]))
                 if best[1]>=FLOOR:
                     hits.append(dict(**row.passages[best[0]],similarity=float(best[1])))
-        return sorted(hits,key=lambda hit:(-hit["similarity"],hit["evidence_id"]))[:k]
+        ranked_hits = sorted(hits,key=lambda hit:(-hit["similarity"],hit["evidence_id"]))[:k]
+        event("rag.search", started=started, status="matched" if ranked_hits else "insufficient", count=len(ranked_hits))
+        return ranked_hits
     except VectorIndexUnavailable:
+        event("rag.search",started=started,status="unavailable")
         raise HTTPException(503,"Evidence index unavailable; check storage health") from None
 
 
