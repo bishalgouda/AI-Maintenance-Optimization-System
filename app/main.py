@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from . import documents, assessments, auth, evidence, machines, workflow
 from .knowledge import Retriever
+from .observability import observe
+from .security import LoginLimiter
 from .inference import ROOT, load_bundle
 from .config import Settings
 from .database import open_database, session, initialize_schema
@@ -20,6 +22,10 @@ from .database import open_database, session, initialize_schema
 def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROOT):
     @asynccontextmanager
     async def lifespan(app):
+        # Default access and SDK logs can contain raw URLs, credentials or document queries.
+        for name in ("uvicorn.access", "httpx", "httpcore", "google_genai", "google.genai"):
+            logging.getLogger(name).setLevel(logging.CRITICAL + 1)
+        app.state.login_limiter = LoginLimiter()
         config = settings or Settings.load()
         config.validate()
         engine = open_database(config.database_target)
@@ -49,7 +55,8 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
         finally:
             engine.dispose()
 
-    app = FastAPI(title="FD001 Maintenance", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="FD001 Maintenance", version="0.11.0", lifespan=lifespan)
+    app.middleware("http")(observe)
     app.mount("/assets", StaticFiles(directory=ROOT / "frontend"), name="assets")
 
     @app.get("/", include_in_schema=False)
@@ -102,6 +109,17 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
         return JSONResponse(status_code=200 if ready else 503, content=dict(
             backend=backend, schema_revision=revision, retrieval_ready=bool(ready),
             retrieval_backend="pgvector" if backend=="postgresql" else "numpy", vector_version=vector))
+
+    @app.get("/api/live")
+    def live():
+        return {"status":"alive"}
+
+    @app.get("/api/ready")
+    def ready(request: Request, db: Session = Depends(session)):
+        diagnostics = storage(request, db)
+        if diagnostics.status_code != 200 or request.app.state.bundle is None:
+            raise HTTPException(503, "Storage or model assets unavailable")
+        return {"status":"ready"}
 
     return app
 

@@ -44,6 +44,8 @@ class Settings:
                    os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip(), url)
 
     def validate(self):
+        if not self.username.strip() or not self.password.strip() or not self.secret.strip():
+            raise ValueError("Configure nonblank account credentials and signing secret.")
         if not 1 <= len(self.username) <= 64 or not 16 <= len(self.password) <= 256:
             raise ValueError("Configure an engineer username and a 16–256 character password.")
         if len(self.secret.encode()) < 32 or self.password == self.secret:

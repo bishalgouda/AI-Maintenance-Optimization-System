@@ -3,6 +3,8 @@ from sqlalchemy import select
 from .database import conflict_insert
 from sqlalchemy.orm import Session
 
+from time import perf_counter
+from .observability import event
 from .auth import current_user, engineer
 from .database import session
 from .inference import score
@@ -41,9 +43,12 @@ def generate(reading_id: int, request: Request, response: Response, db: Session 
         return reading_result(db, existing)
     if request.app.state.bundle is None:
         raise HTTPException(503,"FD001 model unavailable. Check artifacts and restart.")
+    started = perf_counter()
     try:
         values = score(request.app.state.bundle, db.get(Reading,reading_id).sensors)
+        event("ml.inference",started=started,status="ok")
     except ValueError as error:
+        event("ml.inference",started=started,status="invalid")
         raise HTTPException(422,str(error)) from error
     statement = conflict_insert(db, Assessment).values(reading_id=reading_id, **values).on_conflict_do_nothing(
         index_elements=["reading_id"]).returning(Assessment.id)

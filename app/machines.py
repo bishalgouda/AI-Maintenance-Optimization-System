@@ -5,6 +5,7 @@ from sqlalchemy import select, or_
 from .database import conflict_insert, lock_management
 from sqlalchemy.orm import Session
 
+from .observability import record
 from .auth import current_user, engineer, admin
 from .database import session
 from .models import Machine, Reading
@@ -22,12 +23,14 @@ def lookup(db, machine_id):
 
 @router.post("", response_model=MachineOut, status_code=201,
              dependencies=[Depends(engineer)])
-def register(body: MachineIn, db: Session = Depends(session)):
+def register(body: MachineIn, db: Session = Depends(session), actor=Depends(engineer)):
     statement = conflict_insert(db, Machine).values(**body.model_dump()).on_conflict_do_nothing(
         index_elements=["code"]).returning(Machine.id)
     machine_id = db.scalar(statement)
     if machine_id is None:
         raise HTTPException(409, "Machine code already registered")
+    if actor.role == "admin":
+        record(db, actor.id, "machine.create", machine_id)
     db.commit()
     return db.get(Machine, machine_id)
 
@@ -48,13 +51,14 @@ def machines(q: str = Query("", max_length=120), machine_type: str | None = None
 
 
 @router.patch("/{machine_id}", response_model=MachineOut, dependencies=[Depends(admin)])
-def update_machine(machine_id: int, body: MachineUpdate, db: Session = Depends(session)):
+def update_machine(machine_id: int, body: MachineUpdate, db: Session = Depends(session), actor=Depends(admin)):
     changes = body.model_dump(exclude_unset=True)
     if not changes or None in changes.values():
         raise HTTPException(422, "Supply one or more non-null machine fields")
     machine = lookup(db, machine_id)
     for field, value in changes.items():
         setattr(machine, field, value)
+    record(db, actor.id, "machine.update."+("+".join(sorted(changes))), machine.id)
     db.commit()
     return machine
 
