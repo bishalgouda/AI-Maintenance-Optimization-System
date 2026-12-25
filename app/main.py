@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from . import assessments, auth, evidence, machines, workflow
+from . import documents, assessments, auth, evidence, machines, workflow
 from .knowledge import Retriever
 from .inference import ROOT, load_bundle
 from .config import Settings
@@ -57,6 +57,7 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
     def dashboard():
         return FileResponse(ROOT / "frontend/index.html")
 
+    app.include_router(documents.router)
     app.include_router(auth.router)
     app.include_router(machines.router)
     app.include_router(assessments.router)
@@ -92,6 +93,10 @@ def create_app(settings=None, artifact_dir=ROOT / "artifacts", evidence_root=ROO
             ready = revision == 9 and retriever is not None
             if backend == "postgresql":
                 ready = ready and bool(vector) and retriever.ranking.ready(db, retriever)
+                for entry in documents.current(db):
+                    size = db.scalar(text("SELECT count(*) FROM knowledge_vectors WHERE index_version=:v"),
+                                     {"v": entry.info["version"]})
+                    ready = ready and size == entry.info["chunks"]
         except SQLAlchemyError:
             raise HTTPException(503, "Database or retrieval schema unavailable") from None
         return JSONResponse(status_code=200 if ready else 503, content=dict(

@@ -69,6 +69,9 @@ def compose(config,machine,reading,assessment,snapshot):
     d = assessment.deviations
     elevated = d["elevated_risk"]
     priority = "elevated" if elevated else "attention" if assessment.anomaly else "routine"
+    plan = snapshot.payload.get("review_plan")
+    if plan and plan["priority"] == "attention" and priority == "routine":
+        priority = "attention"
     case = dict(machine_id=machine.id,code=machine.code,name=machine.name,family=machine.family,
                 reading_id=reading.id,cycle=reading.cycle,observed_at=reading.observed_at,
                 measurements=reading.sensors,assessment_id=assessment.id,ml_version=assessment.model_version,
@@ -78,7 +81,11 @@ def compose(config,machine,reading,assessment,snapshot):
     eligible = [e for e in snapshot.payload["evidence"] if e["equipment_family"]==machine.family]
     if snapshot.payload["status"]!="matched" or machine.family!="FD001":
         eligible=[]
-    choice,version,reason = generate(config,case,eligible)
+    # Uploaded material remains a local citation, never executable advice or provider input.
+    trusted = [entry for entry in eligible if not entry.get("uploaded")]
+    choice,version,reason = generate(config,case,trusted)
+    if eligible and not trusted:
+        reason = "uploaded_references_only"
     evidence={e["evidence_id"]:e for e in eligible}
     citations = choice.evidence_ids if choice else list(evidence)
     sensors = {s["feature"]:s for s in case["observations"]}

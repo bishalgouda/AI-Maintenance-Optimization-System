@@ -1,4 +1,4 @@
-"""Copy a Phase 8/9 SQLite database into an empty PostgreSQL application schema."""
+"""Copy a Phase 8/9/10 SQLite database into an empty PostgreSQL application schema."""
 import argparse
 import hashlib
 import json
@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, func, inspect, select, text
 from app.config import Settings
 from app.database import initialize_schema, open_database
 from app.models import Base
+from app.documents import documents, store_vectors
 
 
 def digest_row(hasher, row):
@@ -35,6 +36,8 @@ def migrate(source_path, target):
             if src.exec_driver_sql("PRAGMA foreign_key_check").first():
                 raise ValueError("Source contains broken relationships")
             schema = inspect(src)
+            if schema.has_table(documents.name):
+                tables.append(documents)
             if set(schema.get_table_names()) != {t.name for t in tables}:
                 raise ValueError("Unexpected source tables; review schema before migration")
             for table in tables:
@@ -42,6 +45,10 @@ def migrate(source_path, target):
                     raise ValueError(f"Unexpected source columns in {table.name}; upgrade a backup first")
             initialize_schema(target)
             with target.begin() as dst:
+                if documents in tables:
+                    documents.create(dst, checkfirst=True)
+                elif inspect(dst).has_table(documents.name) and dst.scalar(select(func.count()).select_from(documents)):
+                    raise ValueError("Destination contains knowledge revisions")
                 names = ", ".join(t.name for t in tables)
                 dst.exec_driver_sql(f"LOCK TABLE {names} IN ACCESS EXCLUSIVE MODE")
                 if any(dst.scalar(select(func.count()).select_from(t)) for t in tables):
@@ -55,6 +62,8 @@ def migrate(source_path, target):
                         dst.execute(table.insert(), rows)
                         for row in rows:
                             digest_row(expected, row)
+                            if table is documents:
+                                store_vectors(dst,row["info"],row["passages"],row["vectors"])
                         count += len(rows)
                     for row in dst.execute(stmt).mappings():
                         digest_row(actual, row)

@@ -5,6 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .auth import engineer
+from .health_analysis import trends, review_plan
+from .documents import current, corpus_version, search
 from .database import conflict_insert, session
 from .knowledge import FLOOR, POLICY, REV, assessment_query
 from .models import Assessment, EvidenceSnapshot, Machine, Reading
@@ -27,7 +29,8 @@ def retrieve(assessment_id: int, request: Request, response: Response,
     engine = request.app.state.retriever
     if engine is None:
         raise HTTPException(503,"Evidence index or CPU encoder unavailable. Restore files and restart.")
-    key = dict(assessment_id=assessment_id,index_version=engine.version,top_k=top_k)
+    entries = current(db)
+    key = dict(assessment_id=assessment_id,index_version=corpus_version(engine, entries),top_k=top_k)
     statement = select(EvidenceSnapshot).filter_by(**key)
     prior = db.scalar(statement)
     if prior:
@@ -39,12 +42,12 @@ def retrieve(assessment_id: int, request: Request, response: Response,
         query, sensors, flags = assessment_query(machine.family,assessment)
     except (KeyError,IndexError,TypeError,ValueError) as error:
         raise HTTPException(422,"Assessment lacks supported deviation metadata") from error
-    from .vector_search import VectorIndexUnavailable
-    try:
-        evidence = engine.search(query,machine.family,top_k,sensors,flags,db=db)
-    except VectorIndexUnavailable:
-        raise HTTPException(503, "Evidence index unavailable; check storage health") from None
-    payload = dict(reading_id=reading.id,machine_id=machine.id,cycle=reading.cycle,family=machine.family,
+    evidence = search(db,engine,entries,query,machine.family,top_k,sensors,flags)
+    previous = select(Assessment, Reading.cycle).join(Reading).where(
+        Reading.machine_id == machine.id, Reading.cycle <= reading.cycle
+    ).order_by(Reading.cycle.desc()).limit(10)
+    trend = trends(list(reversed(db.execute(previous).all())))
+    payload = dict(review_policy="review-plan-v1", review_plan=review_plan(assessment, trend, evidence),reading_id=reading.id,machine_id=machine.id,cycle=reading.cycle,family=machine.family,
                    assessment_model=assessment.model_version,model_revision=REV,policy=POLICY,
                    query=query,minimum_cosine=FLOOR,status="matched" if evidence else "insufficient_evidence",
                    evidence=evidence)
