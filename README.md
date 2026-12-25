@@ -1,5 +1,8 @@
 # AI Maintenance & Optimization System
 
+[Phase 10 — Windows upgrade, health calculation, knowledge management and validation](Phase_10_Completion.md)
+
+
 [Phase 9 storage setup, verified migration, Windows commands and Git upgrade](Phase_9_Completion.md)
 
 SQLite is the default for local demonstrations. Optional PostgreSQL 16 stores the same application records and uses pgvector for evidence ranking. Use the Phase 9 guide for upgrading an existing checkout. The earlier phase guides document their respective releases.

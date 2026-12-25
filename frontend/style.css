@@ -4,3 +4,12 @@
 @media(max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}.pair{grid-template-columns:1fr}aside{width:180px}.shell{margin-left:180px}}
 @media(max-width:700px){aside{top:59px;width:210px;box-shadow:4px 8px 18px #0004}.brand{display:none}.collapsed aside{display:none}.shell,.collapsed .shell{margin-left:0}header{height:59px}main{padding:20px 14px}.panel,.card{padding:14px}.tools{gap:6px}.tools select{max-width:185px}.cards{gap:8px}.sensors{grid-template-columns:repeat(2,1fr)}.chart{height:195px}.heading{gap:14px}.player input{flex-basis:100%;order:5}.user{font-size:12px}}
 #content,.stack{grid-template-columns:minmax(0,1fr)}.tools select{width:auto}.panelhead select{max-width:100%}
+.healthline{margin-bottom:16px}
+.healthline strong{font-size:1.55rem;font-variant-numeric:tabular-nums}
+.healthline progress{width:100%;height:12px;accent-color:var(--accent)}
+.healthline progress.warn{accent-color:var(--amber)}
+.healthline progress.bad{accent-color:var(--red)}
+#publishReference input,#knowledgeSearch input{max-width:100%;width:100%}
+#publishReference label,#knowledgeSearch label{min-width:0;flex:1 1 190px}
+#publishReference .row,#knowledgeSearch{align-items:end;flex-wrap:wrap}
+aside{overflow-y:auto}
